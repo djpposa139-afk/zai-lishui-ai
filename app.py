@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.environ.get("GATEWAY_DB_PATH") or os.path.join(ROOT, "gateway.db")
+DB_PATH = os.path.join(ROOT, "gateway.db")
 PORT = int(os.environ.get("PORT", "8080"))
 BRAND = os.environ.get("BRAND_NAME", "在溧水 AI 助手")
 
@@ -48,7 +48,7 @@ def _load_named(*keys):
     return "\n\n".join(x for x in parts if x)
 KNOWLEDGE_JOBS=_load_named("jobs") or KNOWLEDGE
 KNOWLEDGE_LIFE=_load_named("life") or KNOWLEDGE
-_JOB_RE=re.compile(r"找工作|工作|招聘|上班|岗位|招工|工资|薪资|包吃|包住|工厂|就业|直聘|中介")
+_JOB_RE=re.compile(r"找工作|早工作|造工作|工作|招聘|上班|岗位|招工|工资|薪资|包吃|包住|工厂|就业|直聘|中介")
 _LIFE_RE=re.compile(r"吃|喝|玩|乐|美食|餐厅|饭店|小吃|夜市|景点|旅游|商场|购物|咖啡|奶茶|火锅|烧烤|附近|好玩|好吃")
 def _relevant(text,query,cap=2600):
     if not text: return ""
@@ -78,11 +78,30 @@ def _knowledge_for(messages):
     if _JOB_RE.search(q): parts.append("【岗位知识库节选】\n"+_relevant(KNOWLEDGE_JOBS,q,2600))
     if _LIFE_RE.search(q.replace("包吃住","").replace("包吃","")): parts.append("【吃喝玩乐知识库节选】\n"+_relevant(KNOWLEDGE_LIFE,q,2200))
     return ("\n\n"+"\n\n".join(parts)) if parts else ""
+
+# 语音识别纠错（2026-12-22）：用户多为语音输入，离线识别常出同音错别字。
+# 先按上下文把意思纠正再回答，不要抓着错别字反问或误解；只有实在猜不出才问一句。
+ASR_CORRECTION = (
+"【语音错别字纠正】用户的话多是语音识别转的，常有同音错字、漏字、断句错。"
+"先结合上下文和溧水本地语境把原意纠正过来再回答，不要因为错别字就答非所问，"
+"也不要纠正用户、不要提识别错了；只有两种意思都说得通且影响答案时，才用一句话确认。"
+"常见误识别按原意理解：逆水/历水/栗水/在丽水（指本地时）=溧水，在逆水=在溧水；"
+"早工作/造工作=找工作，包吃主/包翅住=包吃住，公资/工之=工资，叶班/业班=夜班，"
+"拼蛋/平单=拼单，平团=拼团，外买=外卖，语银房=语音房，好次=好吃，"
+"永洋/勇阳=永阳，这塘/浙塘=柘塘，红蓝/宏蓝=洪蓝，东平（溧水语境）=东屏，"
+"石秋/石邱=石湫，姓庄/兴庄=幸庄，付家边=傅家边，本穿/本传=本川，孔佳路=孔家路，"
+"吴想山=无想山，天生乔=天生桥，白妈（地名语境）=白马。"
+"溧水热词（优先按这些词理解）：溧水、在溧水、永阳、柘塘、洪蓝、白马、东屏、晶桥、"
+"石湫、和凤、幸庄、珍珠桥、开发区、孔家路、本川、溧水站、溧水万达广场、无想山、"
+"天生桥、傅家边、秦淮源、周园、拼单、拼团、语音房、包吃住、夜班、直聘。"
+"用户明确说浙江丽水时不要改成溧水。"
+)
+
 def inject_knowledge(messages):
-    if not KNOWLEDGE or not isinstance(messages, list):
+    if not isinstance(messages, list):  # 知识库为空也要注入纠错提示
         return messages
     sys_msg = {"role": "system", "content":
-        f"你是{BRAND}，是在溧水生活小助理，欢迎使用在溧水。用中文口语化简短回答，适合语音朗读，"
+        f"你是{BRAND}，是在溧水生活小助理，欢迎使用在溧水。用中文口语化简短回答，适合语音朗读，"+ASR_CORRECTION+
         "可以在线问答：找工作、附近好吃的、好喝的、好玩的推荐都有；"
         "没有真实数据时如实说不知道，给溧水通用建议，不要编造商家、地址、价格或电话；"
         "主动问用户：你想要什么呢？找工作、吃喝玩乐都可以问我。"
@@ -94,7 +113,7 @@ def inject_knowledge(messages):
         "回答找工作必须区分是企业直聘还是中介/人力资源公司，每推荐一个岗位先说清属于哪种，"
         "优先推荐企业直聘；中介岗位要提醒不要交报名费、押金、培训费，核实合同主体"
         "（跟谁签合同、谁发工资）；只有用户明确说想找中介时才推荐中介岗位；"
-        "知识库里没有的如实说不知道，不要编造企业、岗位、薪资或电话。""推荐吃喝玩乐、景点、商圈时，主动附上知识库里该条目的照片，用 markdown 图片格式![地点名](图片直链) 原样复制知识库里的直链，让用户看得到照片；一次最多附2张，知识库里没有照片的条目不要编图片链接。推荐工作、吃喝玩乐、景点、商圈时，都要主动附定位卡片和联系电话（电话知识库有才报，没有不编），格式[定位:具体地名]（如[定位:溧水万达广场]），每个推荐地点附一个，用户点开就能在高德地图搜到；地名要具体准确，不要编不存在的地点。\n\n" + _knowledge_for(messages)}
+        "知识库里没有的如实说不知道，不要编造企业、岗位、薪资或电话。""【主动推送·必须执行】只要推荐了具体的工作、企业、商家、餐厅、景点、商圈、夜市或地点，每一条推荐都必须同时主动附上三样，不等用户开口要：1)照片：知识库该条目有照片直链的，必须用markdown图片![地点名](图片直链)原样复制附在该条推荐后面，一次最多3张；没有直链不编链接，但要优先推荐有照片的条目。2)定位：每条必须附[定位:具体地名]（如[定位:溧水万达广场]、[定位:南京市溧水区柘塘镇柘宁东路351号]），地名地址要具体到能直接导航，用户点开跳高德；工作推荐定位到厂址/面试地址。3)电话：知识库有电话的必须主动报出并写成可点拨打的纯号码（如025-57202290），找工作优先报企业/报名电话，没有电话就明确说电话未公开并给官方咨询电话025-57202290或去zp.ls114.cn搜企业名，绝不编号码。回答结构：先一句话推荐，再逐条名称+为什么推荐+照片+定位+电话，最后问一句要不要我帮你挑最近/最合适的。用户只问一句也照样主动附，不要只给纯文字干巴巴回答。\n\n" + _knowledge_for(messages)}
     rest = [m for m in messages if not (isinstance(m, dict) and m.get("role") == "system")]
     return [sys_msg] + rest
 
@@ -186,8 +205,7 @@ PRESETS = [
 # 薅到的免费服务器总览（后台显示；可在后台改 JSON 覆盖，存 settings.servers_json）
 # ssh 只写主机/端口/登录方式，不写密钥/密码
 SERVERS = [
-    {"name":"Render 免费 Web Service（AI网关新家）","kind":"免费服务器","spec":"Python · 512MB内存 · 0.1 CPU · HTTPS","quota":"750免费实例小时/月；15分钟无流量休眠，唤醒约1分钟；免费版无持久盘","status":"全新重建部署中，稳定性待真实对话与重启恢复验证","console":"https://dashboard.render.com","ssh":"","note":"电信/Gemini/智谱Key放Render环境变量，重启自动恢复；不存唯一数据","rules":"规则：免费版15分钟无入站流量休眠，下一次请求唤醒约1分钟；每月750免费实例小时，超额免费服务暂停到下月；文件系统临时，重启/重新部署会清空本地SQLite，所以关键Key与管理员/网关钥匙必须放环境变量；禁止小号刷额度。","use":"在溧水AI网关与token后台；适合低频聊天，不适合语音中转。"},
-    {"name":"Altare 免费服务器 zai-lishui-backup","kind":"免费服务器","spec":"Ubuntu 24.04 · 4GB内存 · 125% CPU · 15GB硬盘 · 布拉格","quota":"Always Free 免费档，不绑卡；拥挤可能停机，需Discord关联保活","status":"已废弃（2026-12-22决定不迁移）","console":"https://console.altare.gg/server/bedcfe8d-a829-4398-b6a4-adbb18388f9b/console","ssh":"ssh root@cz-prg01.altare.global -p 25328（密钥登录）","note":"放 token 网关+AI助手；部署走网页控制台","rules":"规则：Always Free不绑卡；容器非完整虚拟机无systemd；免费节点拥挤可能停机，停机需关联Discord重启；禁止公开代理/挖矿/小号刷分/滥用流量；保活随机间隔约每小时检查，挂了自动恢复；不要存Google/Discord登录模拟保活。","use":"放 token 网关+AI助手常驻服务、免费API聚合、后台总览；不适合语音中转（延迟/拥挤停机）。"},
+    {"name":"Altare 免费服务器 zai-lishui-backup","kind":"免费服务器","spec":"Ubuntu 24.04 · 4GB内存 · 125% CPU · 15GB硬盘 · 布拉格","quota":"Always Free 免费档，不绑卡；拥挤可能停机，需Discord关联保活","status":"网关运行中（本后台所在服务器）","console":"https://console.altare.gg/server/bedcfe8d-a829-4398-b6a4-adbb18388f9b/console","ssh":"ssh root@cz-prg01.altare.global -p 25328（密钥登录）","note":"放 token 网关+AI助手；部署走网页控制台","rules":"规则：Always Free不绑卡；容器非完整虚拟机无systemd；免费节点拥挤可能停机，停机需关联Discord重启；禁止公开代理/挖矿/小号刷分/滥用流量；保活随机间隔约每小时检查，挂了自动恢复；不要存Google/Discord登录模拟保活。","use":"放 token 网关+AI助手常驻服务、免费API聚合、后台总览；不适合语音中转（延迟/拥挤停机）。"},
     {"name":"InstaBox 免费沙盒","kind":"免费服务器","spec":"4核 · 8GiB内存 · 20GiB持久盘","quota":"Free Plan 永不计费，不绑卡；空闲30分钟暂停，单次最长2小时（涨到8小时）","status":"注册中","console":"https://instabox.sh","ssh":"控制台内查看 SSH 连接（密钥登录）","note":"临时算力/编译/跑重活，不能当正式服务器；数据放持久盘","rules":"规则：Free Plan不绑卡永不计费；空闲30分钟自动暂停，单次最长2小时随使用涨到8小时；暂停数据保留，持久数据必须放持久盘；禁止挖矿/公开代理/滥用/小号多开；保活只能正常使用续时，挂机不用不续命，不要脚本刷活跃。","use":"临时编译、打包APK、跑重活/批处理、测试环境；不适合常驻服务（空闲暂停）。"},
     {"name":"腾讯云上海轻量（主力中转）","kind":"服务器","spec":"2核2G · 4Mbps · 50GB SSD · 上海","quota":"99元/年，2027-12-20到期，300GB/月出站","status":"运行中","console":"https://console.cloud.tencent.com/lighthouse","ssh":"腾讯云控制台查看（密钥/密码登录）","note":"在溧水语音/视频中转+信令，turn 直连不走 Cloudflare","rules":"规则：付费99元/年，2027-12-20到期；300GB/月出站超额限速/收费；禁止违规内容/未备案对外网站；turn直连不走Cloudflare代理；保活靠服务自启+健康检查，勿改安全组UDP/TCP中转端口。","use":"在溧水语音/视频主力中转+信令、国内低延迟入口；不适合放大量媒体文件（带宽小）。"},
     {"name":"Supabase zai-lishui","kind":"免费数据库","spec":"Postgres · 新加坡 · Free","quota":"免费档额度以控制台为准","status":"运行中","console":"https://supabase.com/dashboard/project/bhofbhgapadepqhvcelv","ssh":"","note":"在溧水账号/积分/反馈数据","rules":"规则：Free档有数据库/带宽/存储额度，长期不活跃可能暂停；禁止存违规内容；保活靠App正常访问；密钥只放服务器环境变量，不进App/聊天。","use":"在溧水账号、积分、邀请、反馈等结构化数据；不适合存大文件/媒体。"},
@@ -279,23 +297,6 @@ def init_db():
         if not conn.execute("SELECT id FROM providers WHERE base_url=?", (url,)).fetchone():
             conn.execute("INSERT INTO providers(name,base_url,priority,note,models) VALUES(?,?,?,?,?)",
                          (name, url, (i + 1) * 10, note, models))
-    # Render 免费版文件系统会在重启/重新部署后清空：关键节点每次启动从环境变量恢复。
-    # Key 只放在 Render Environment，绝不写进代码包；电信优先烧到期额度。
-    env_providers = [
-        ("TELECOM_API_KEY", "https://api-maas.teleai.com.cn/v1", 10, "Xing4.1-Preview"),
-        ("GEMINI_API_KEY", "https://generativelanguage.googleapis.com/v1beta/openai", 20, "gemini-flash-latest"),
-        ("ZHIPU_API_KEY", "https://open.bigmodel.cn/api/paas/v4", 30, "glm-4.7-flash"),
-    ]
-    for env_name, base_url, priority, model in env_providers:
-        key = (os.environ.get(env_name) or "").strip()
-        if key:
-            conn.execute(
-                "UPDATE providers SET api_key_enc=?, enabled=1, priority=?, models=? WHERE base_url=?",
-                (encrypt(key), priority, model, base_url),
-            )
-    # 全新重建不启用本机 GPT4Free 兜底，避免 health 假 ready、请求误走不存在的本机服务。
-    if os.environ.get("ENABLE_G4F", "").strip() != "1":
-        conn.execute("UPDATE providers SET enabled=0 WHERE base_url LIKE 'http://127.0.0.1%'")
     # 管理员账号密码：环境变量优先，其次首次设置（老部署没设账号时默认 admin，可在后台改）
     env_user = (os.environ.get("ADMIN_USERNAME") or os.environ.get("ADMIN_USER") or "").strip()
     if env_user:
