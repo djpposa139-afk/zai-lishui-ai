@@ -523,11 +523,14 @@ def _auto_model(models):
     chat = [m for m in clean if "preview" not in m]
     return chat[0] if chat else (clean[0] if clean else "auto")
 
-def candidates(model):
+def candidates(model, include_cooling=False):
     conn = db()
     rows = conn.execute("SELECT * FROM providers WHERE enabled=1 ORDER BY priority").fetchall()
     conn.close()
     rows = [p for p in rows if p["api_key_enc"] or is_local_nokey(p)]
+    if not include_cooling:
+        healthy=[p for p in rows if cooldown_left(p["name"])<=0]
+        if healthy: rows=healthy  # 全冷却时仍保留，避免无节点可用
     out = []
     for p in rows:
         models = provider_models(p)
@@ -537,6 +540,20 @@ def candidates(model):
         elif not models or model in models or _norm_model(model) in [_norm_model(m) for m in models] or model in ("auto", ""):
             out.append((p, _auto_model(models) if model in ("auto", "") and models else _norm_model(model)))
     return out
+
+# ---------- 节点冷却（2026-12-23：智谱持续429、Gemini持续400时不要每轮竞速都打） ----------
+_COOLDOWN={}  # provider name -> 冷却截止 epoch
+_COOLDOWN_LOCK=threading.Lock()
+def mark_cooldown(name, seconds):
+    with _COOLDOWN_LOCK:
+        _COOLDOWN[name]=max(_COOLDOWN.get(name,0), time.time()+seconds)
+def cooldown_left(name):
+    with _COOLDOWN_LOCK:
+        return max(0, int(_COOLDOWN.get(name,0)-time.time()))
+def note_upstream_error(name, status):
+    # 429限流冷却10分钟；400参数类冷却2分钟（修参数后靠自测/到期恢复，避免每轮白打1秒）
+    if status==429: mark_cooldown(name,600)
+    elif status==400: mark_cooldown(name,120)
 
 # ---------- App 接入：限流 / 敏感词 ----------
 def today():
@@ -772,7 +789,12 @@ def _race_stream(racers, make_body, hedge_delays, deadline_s):
             return (p,model,resp,buf,t0),errors
         finished+=1
         errors.append(f"{p['name']}: {err}")
-        log_call(p["name"],model,False,0,int((time.time()-t0)*1000),err,"")
+        _st=0
+        if err.startswith("HTTP "):
+            try: _st=int(err.split()[1])
+            except Exception: _st=0
+            note_upstream_error(p["name"],_st)
+        log_call(p["name"],model,False,_st,int((time.time()-t0)*1000),err,"")
         if started<len(racers):
             launch()  # 一家挂了立刻补下一家，不等错峰计时
         elif finished>=started:
@@ -1069,6 +1091,7 @@ class Handler(BaseHTTPRequestHandler):
             rows = [dict(r) for r in conn.execute("SELECT * FROM providers ORDER BY priority")]
             for r in rows:
                 r["has_key"] = bool(r.pop("api_key_enc"))
+                r["cooldown_left"] = cooldown_left(r["name"])
                 r["console"] = console_for(r.get("base_url"))
                 r["quota"] = quota_for(r.get("base_url"))
             token_usage = [dict(x) for x in conn.execute(
@@ -1210,7 +1233,7 @@ class Handler(BaseHTTPRequestHandler):
                 # 真实对话自测：每家节点各发一句「你好」走完整参数，报成败原因；
                 # 附最近失败记录（节点/状态/耗时/原因，不含聊天内容）。
                 results = []
-                for sp, sm in candidates("auto"):
+                for sp, sm in candidates("auto", include_cooling=True):
                     st0 = time.time()
                     try:
                         sbody = {"model": sm, "stream": False, "max_tokens": 512,
@@ -1219,11 +1242,13 @@ class Handler(BaseHTTPRequestHandler):
                         burl = sp["base_url"] or ""
                         if "bigmodel.cn" in burl: sbody["thinking"] = {"type": "disabled"}
                         elif "generativelanguage.googleapis.com" in burl:
-                            sbody["reasoning_effort"] = "minimal"
+                            sbody["reasoning_effort"] = "low"
                         sr = upstream(sp, "/chat/completions", sbody, timeout=30)
                         sj = json.loads(sr.read() or b"{}")
                         sch = (sj.get("choices") or [{}])[0]
                         stext = str(((sch.get("message") or {}).get("content")) or "").strip()
+                        if stext:
+                            with _COOLDOWN_LOCK: _COOLDOWN.pop(sp["name"],None)
                         results.append({"provider": sp["name"], "model": sm,
                             "ok": bool(stext),
                             "ms": int((time.time()-st0)*1000),
@@ -1235,6 +1260,7 @@ class Handler(BaseHTTPRequestHandler):
                                  "" if stext else "自测空回复", "selftest")
                     except urllib.error.HTTPError as se:
                         detail = se.read()[:200].decode("utf-8", "ignore")
+                        note_upstream_error(sp["name"], se.code)
                         results.append({"provider": sp["name"], "model": sm,
                             "ok": False, "ms": int((time.time()-st0)*1000),
                             "finish": "", "reply": "",
@@ -1433,15 +1459,19 @@ class Handler(BaseHTTPRequestHandler):
         try: _mt=max(512,min(int(payload.get("max_tokens") or 512),1024))
         except Exception: _mt=512
         def make_body(p, upstream_model):
-            body = dict(payload)
-            body["model"] = upstream_model
-            body["messages"] = injected
-            body["max_tokens"] = _mt
+            # 白名单构造：Worker/App 可能带私有字段，原样透传会让 Gemini 等严格校验的
+            # 上游整轮 400。只发通用字段+各家已验证的私有参数。
+            body = {"model": upstream_model, "messages": injected,
+                    "stream": stream, "max_tokens": _mt}
+            if isinstance(payload.get("temperature"),(int,float)):
+                body["temperature"]=payload["temperature"]
             base_url = p["base_url"] or ""
             if "bigmodel.cn" in base_url:
                 body["thinking"] = {"type": "disabled"}  # GLM关思考，首字快很多
             elif "generativelanguage.googleapis.com" in base_url:
-                body["reasoning_effort"] = "minimal" if casual else "low"
+                # 2026-12-23 实测持续400：新版 flash-latest 不接受 reasoning_effort=minimal
+                # （thinking_level 无 minimal 档，直接400）。改 low，闲聊也够快。
+                body["reasoning_effort"] = "low"
             return body
         def make_body_plain(p, upstream_model):
             # 第二轮兜底：去掉各家私有参数（reasoning_effort/thinking），
@@ -1469,7 +1499,8 @@ class Handler(BaseHTTPRequestHandler):
                     log_call(fp["name"], fm, False, 0,
                              int((time.time()-ft0)*1000), "补发仍空回复", ukey)
                 except Exception as fe:
-                    log_call(fp["name"], fm, False, 0,
+                    if isinstance(fe,urllib.error.HTTPError): note_upstream_error(fp["name"],fe.code)
+                    log_call(fp["name"], fm, False, getattr(fe,"code",0) or 0,
                              int((time.time()-ft0)*1000), str(fe)[:160], ukey)
             return ""
         def send_stream(p, upstream_model, resp, prefix, t0):
@@ -1600,6 +1631,7 @@ class Handler(BaseHTTPRequestHandler):
             except urllib.error.HTTPError as e:
                 detail = e.read()[:300].decode("utf-8", "ignore")
                 errors.append(f"{p['name']}: HTTP {e.code}")
+                note_upstream_error(p["name"], e.code)
                 log_call(p["name"], upstream_model, False, e.code,
                          int((time.time() - t0) * 1000), detail, ukey)
                 if e.code in (400, 404, 422):
@@ -2420,7 +2452,7 @@ div[style*="overflow-x:auto"]{touch-action:pan-x pan-y;-webkit-overflow-scrollin
 <p style="font-size:18px;color:#6e6e73">柱顶数字＝该时段 Token 合计，柱下数字＝调用次数；点住/悬停柱子看每个平台明细。</p></div>
 <div class="card"><div class="row" style="align-items:center"><div><h2 style="margin:0">免费节点</h2>
 <small>填入你自己的 Key 后启用，网关按优先级自动路由、失败自动切换。Key 加密存储，不显示明文。</small></div>
-<div style="flex:0"><button onclick="selfTest()">真实对话自测（发「你好」）</button>
+<div style="flex:0"><button style="font-size:20px;padding:12px 22px" onclick="selfTest()">真实对话自测（发「你好」）</button>
 <button onclick="checkAll()">一键检测全部（可用自动启用）</button>
 <button class="ghost" onclick="editProvider()">新增节点</button></div></div>
 <table><thead><tr><th>节点</th><th>状态</th><th>优先级</th><th>Key</th><th>模型</th><th>操作</th></tr></thead>
@@ -2563,7 +2595,7 @@ const ready=providers.filter(p=>p.enabled&&(p.has_key||String(p.base_url).starts
 const srvReady=sv.filter((x,i)=>String(x.status||'').includes('运行中')&&!srvDown(x,i)).length;
 document.getElementById('summary').innerHTML='<div>服务器共<br><b>'+sv.length+'</b> 台</div><div>正式可用（运行中）<br><b>'+srvReady+'</b> 台</div><div>不可用/未确认（灰色置底）<br><b>'+(sv.length-srvReady)+'</b> 台</div><div>Token节点<br><b>'+providers.length+'</b> 个</div><div>可用节点<br><b>'+ready+'</b> 个</div><div>已填Key<br><b>'+providers.filter(p=>p.has_key).length+'</b> 个</div>';
 renderServers();
-document.getElementById('tokens').innerHTML=providers.map(p=>'<div class="mini"><h3>'+esc(p.name)+'</h3>'+tag(p.health)+' '+(p.has_key?'<span class="tag ok">Key已填</span>':'<span class="tag gray">Key未填</span>')+' <span class="tag '+(p.enabled?'ok':'gray')+'">'+(p.enabled?'已启用':'已停用')+'</span><p><small>额度：'+esc(p.note||'以控制台为准')+'</small></p><p><small>接口：'+esc(p.base_url)+'</small></p><p><small>模型：'+esc((p.models||'').split(',').filter(Boolean).slice(0,3).join('、')||'检测后填充')+'</small></p><div class="btns">'+(p.console?'<a href="'+esc(p.console)+'" target="_blank" rel="noopener">打开控制台</a>':'')+'<button class="ghost" onclick="editProvider('+p.id+')">配置连接/填Key</button><button class="ghost" onclick="checkOne('+p.id+')">检测</button><button class="ghost" onclick="copyTxt(this.dataset.t)" data-t="'+esc(p.base_url)+'">复制接口</button></div></div>').join('');
+document.getElementById('tokens').innerHTML=providers.map(p=>'<div class="mini"><h3>'+esc(p.name)+'</h3>'+tag(p.health)+' '+(p.has_key?'<span class="tag ok">Key已填</span>':'<span class="tag gray">Key未填</span>')+' <span class="tag '+(p.enabled?'ok':'gray')+'">'+(p.enabled?'已启用':'已停用')+'</span>'+(p.cooldown_left?' <span class="tag bad">冷却中 '+Math.ceil(p.cooldown_left/60)+'分钟</span>':'')+'<p><small>额度：'+esc(p.note||'以控制台为准')+'</small></p><p><small>接口：'+esc(p.base_url)+'</small></p><p><small>模型：'+esc((p.models||'').split(',').filter(Boolean).slice(0,3).join('、')||'检测后填充')+'</small></p><div class="btns">'+(p.console?'<a href="'+esc(p.console)+'" target="_blank" rel="noopener">打开控制台</a>':'')+'<button class="ghost" onclick="editProvider('+p.id+')">配置连接/填Key</button><button class="ghost" onclick="checkOne('+p.id+')">检测</button><button class="ghost" onclick="copyTxt(this.dataset.t)" data-t="'+esc(p.base_url)+'">复制接口</button></div></div>').join('');
 }
 async function saveServers(){let v;try{v=JSON.parse(document.getElementById('serversJson').value);}catch(e){alert('JSON 不对');return;}
 const {data}=await api('/api/admin/servers',{servers:v});alert(data.ok?'已保存':'保存失败');load();}
