@@ -97,9 +97,42 @@ ASR_CORRECTION = (
 "用户明确说浙江丽水时不要改成溧水。"
 )
 
+
+# 闲聊极简提示（2026-12-22 提速）：短闲聊不带上千字系统提示+知识库，首字预填充大幅减少。
+# 找工作/吃喝玩乐/地点类仍走完整提示+知识库+主动推送，不受影响。
+_PLACE_RE=re.compile(r"哪里|哪家|推荐|附近|地址|电话|怎么去|导航|多少钱|价格|租房|二手")
+def _is_casual(messages):
+    users=[str(m.get("content") or "").strip() for m in (messages or [])
+           if isinstance(m,dict) and m.get("role")=="user"
+           and not str(m.get("content") or "").startswith("（本地记忆备注")]
+    if not users: return False
+    q=users[-1]
+    if not q or len(q)>48: return False
+    # 最近两句里有找工作/吃喝/地点意图（含追问“都行”“电话呢”）就不算闲聊
+    recent=" ".join(users[-2:])
+    if _JOB_RE.search(recent) or _PLACE_RE.search(recent): return False
+    if _LIFE_RE.search(recent.replace("包吃住","").replace("包吃","")): return False
+    return True
+
+def _casual_messages(messages):
+    sys_msg={"role":"system","content":
+        f"你是{BRAND}，在溧水生活小助理。用中文口语简短回答，1到3句，适合语音朗读。"
+        "语音错字按原意理解（逆水=溧水、早工作=找工作），不提识别错误。"
+        "不知道直说，不编电话、价格、地址。记住用户给你起的名字并用它自称。"
+        "不要表格、符号和长段落。"}
+    rest=[m for m in messages if not (isinstance(m,dict) and m.get("role")=="system")]
+    out=[]
+    for m in rest:
+        if isinstance(m,dict) and str(m.get("content") or "").startswith("（本地记忆备注"):
+            m=dict(m); m["content"]=str(m["content"])[:320]  # 记忆备注闲聊只留开头（名字/偏好）
+        out.append(m)
+    return [sys_msg]+out[-4:]
+
 def inject_knowledge(messages):
     if not isinstance(messages, list):  # 知识库为空也要注入纠错提示
         return messages
+    if _is_casual(messages):
+        return _casual_messages(messages)
     sys_msg = {"role": "system", "content":
         f"你是{BRAND}，是在溧水生活小助理，欢迎使用在溧水。用中文口语化简短回答，适合语音朗读，"+ASR_CORRECTION+
         "可以在线问答：找工作、附近好吃的、好喝的、好玩的推荐都有；"
@@ -532,6 +565,101 @@ def asr_gemini(audio, mime):
         pass
     log_call(p["name"], model + " (ASR)", True, 200, int((time.time() - t0) * 1000))
     return text.strip(), None
+
+
+# ---------- 并行竞速（2026-12-22 提速） ----------
+# 快节点错峰并行（hedged race）：最快节点立刻发，0.7s/1.5s 没出首字再并行加一家，
+# 谁先吐出第一个有内容的 SSE 帧谁赢，首帧立刻发给用户，不等整段、不等慢节点超时。
+# 输家立刻关连接止损；竞速只用于 stream+auto，最多3家，避免免费额度被成倍烧。
+def _sse_has_content(buf):
+    for line in buf.split(b"\n"):
+        line=line.strip()
+        if not line.startswith(b"data:"): continue
+        data=line[5:].strip()
+        if not data or data==b"[DONE]": continue
+        try:
+            ev=json.loads(data)
+            ch=(ev.get("choices") or [{}])[0]
+            d=ch.get("delta") or ch.get("message") or {}
+            c=d.get("content")
+            if isinstance(c,str) and c.strip(): return True
+        except Exception:
+            pass
+    return False
+
+def _race_stream(racers, make_body, hedge_delays, deadline_s):
+    """racers=[(provider,model),...]；返回 (winner|None, errors)。
+    winner=(provider,model,resp,首帧缓冲bytes,开始时间)。"""
+    import queue as _queue
+    q=_queue.Queue(); stop=threading.Event(); live={}
+    def run(idx,p,model):
+        t0=time.time(); resp=None; buf=b""
+        try:
+            resp=upstream(p,"/chat/completions",make_body(p,model),timeout=25)
+            live[idx]=resp
+            if stop.is_set():
+                try: resp.close()
+                except Exception: pass
+                return
+            while not stop.is_set():
+                chunk=resp.read1(8192) if hasattr(resp,"read1") else resp.read(8192)
+                if not chunk: raise IOError("上游流为空")
+                buf+=chunk
+                if _sse_has_content(buf):
+                    q.put(("win",idx,p,model,resp,buf,t0,"")); return
+                if len(buf)>65536: raise IOError("上游长时间无正文")
+        except Exception as e:
+            if stop.is_set():
+                try:
+                    if resp: resp.close()
+                except Exception: pass
+                return
+            detail=""
+            if isinstance(e,urllib.error.HTTPError):
+                try: detail=e.read()[:200].decode("utf-8","ignore")
+                except Exception: pass
+                q.put(("err",idx,p,model,None,b"",t0,f"HTTP {e.code} {detail}")); return
+            q.put(("err",idx,p,model,None,b"",t0,str(e)[:120]))
+    started=0; finished=0; errors=[]; start=time.time()
+    def launch():
+        nonlocal started
+        if started>=len(racers): return
+        idx=started; started+=1
+        p,model=racers[idx]
+        threading.Thread(target=run,args=(idx,p,model),daemon=True).start()
+    launch()
+    while True:
+        elapsed=time.time()-start
+        if elapsed>deadline_s:
+            stop.set()
+            for r in list(live.values()):
+                try: r.close()
+                except Exception: pass
+            errors.append("竞速超时")
+            return None,errors
+        # 到错峰时间还没首字，并行加下一家
+        while started<len(racers) and started<len(hedge_delays) and elapsed>=hedge_delays[started]:
+            launch()
+        try:
+            kind,idx,p,model,resp,buf,t0,err=q.get(timeout=0.05)
+        except Exception:
+            continue
+        if kind=="win":
+            stop.set()
+            for i,r in list(live.items()):
+                if i!=idx:
+                    try: r.close()
+                    except Exception: pass
+            return (p,model,resp,buf,t0),errors
+        finished+=1
+        errors.append(f"{p['name']}: {err}")
+        log_call(p["name"],model,False,0,int((time.time()-t0)*1000),err,"")
+        if started<len(racers):
+            launch()  # 一家挂了立刻补下一家，不等错峰计时
+        elif finished>=started:
+            stop.set()
+            return None,errors
+
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
@@ -1097,9 +1225,9 @@ class Handler(BaseHTTPRequestHandler):
                                               "type": "rate_limited"}}, 429)
         model = str(payload.get("model") or "auto")
         cands = candidates(model)
-        _q=" ".join(str(m.get("content") or "") for m in (payload.get("messages") or [])[-2:] if isinstance(m,dict) and m.get("role")=="user")
-        if len(_q)<60 and not _JOB_RE.search(_q):
-            # 短闲聊快模型优先（flash/glm），Preview慢模型垫后；找工作/长问仍按原优先级烧电信到期额度
+        casual = _is_casual(payload.get("messages") or [])
+        if model in ("auto",""):
+            # 快模型优先（flash/glm），Preview慢模型垫后；速度优先于烧电信到期额度
             def _fast_rank(cm):
                 m=str(cm[1]).lower()
                 return 0 if "flash" in m else (1 if "glm" in m else (3 if "preview" in m else 2))
@@ -1110,41 +1238,75 @@ class Handler(BaseHTTPRequestHandler):
                 "type": "no_provider"}}, 503)
         stream = bool(payload.get("stream"))
         errors = []
-        for p, upstream_model in cands:
+        injected = inject_knowledge(payload.get("messages") or [])
+        injected = injected if casual else injected[-9:]
+        try: _mt=max(64,min(int(payload.get("max_tokens") or 300),400))
+        except Exception: _mt=300
+        if casual: _mt=min(_mt,200)
+        def make_body(p, upstream_model):
             body = dict(payload)
             body["model"] = upstream_model
-            body["messages"] = inject_knowledge(payload.get("messages") or [])[-9:]
-            try: body["max_tokens"]=max(64,min(int(payload.get("max_tokens") or 300),400))
-            except Exception: body["max_tokens"]=300
+            body["messages"] = injected
+            body["max_tokens"] = _mt
+            base_url = p["base_url"] or ""
+            if "bigmodel.cn" in base_url:
+                body["thinking"] = {"type": "disabled"}  # GLM关思考，首字快很多
+            elif "generativelanguage.googleapis.com" in base_url:
+                body["reasoning_effort"] = "minimal" if casual else "low"
+            return body
+        def send_stream(p, upstream_model, resp, prefix, t0):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("X-Gateway-Provider", urllib.parse.quote(p["name"]))
+            if pts is not None:
+                self.send_header("X-Points-Charged",str(pts.get("charged",0)))
+                self.send_header("X-Points-Balance",str(pts.get("balance","")))
+                self.send_header("X-Points-Message",urllib.parse.quote(pts.get("message","")))
+            self.end_headers()
+            _buf = b""; _usage = None
+            def emit(chunk):
+                nonlocal _buf, _usage
+                self.wfile.write(chunk); self.wfile.flush()  # 首帧先发，逐块立刻推
+                _buf += chunk
+                while b"\n" in _buf:
+                    _line, _buf = _buf.split(b"\n", 1)
+                    _line = _line.strip()
+                    if _line.startswith(b"data:") and b"usage" in _line:
+                        try:
+                            _u = json.loads(_line[5:]).get("usage")
+                            if _u: _usage = _u
+                        except Exception: pass
+            if prefix: emit(prefix)
+            while True:
+                chunk = resp.read1(8192) if hasattr(resp,"read1") else resp.read(8192)
+                if not chunk: break
+                emit(chunk)
+            log_call(p["name"], upstream_model, True, 200, int((time.time() - t0) * 1000), "", ukey, _usage)
+        # 并行竞速：stream+auto+至少2家快节点，谁先出首字谁赢
+        if stream and model in ("auto","") and len(cands) >= 2:
+            racers = cands[:3]
+            winner, race_errors = _race_stream(
+                racers, make_body,
+                hedge_delays=[0, 0.7, 1.5] if casual else [0, 1.2, 2.5],
+                deadline_s=20 if casual else 35)
+            errors.extend(race_errors)
+            if winner:
+                p, upstream_model, resp, prefix, t0 = winner
+                try:
+                    send_stream(p, upstream_model, resp, prefix, t0)
+                except Exception:
+                    pass
+                return
+            cands = cands[3:]  # 竞速全挂才串行试剩余节点，不重复打已挂的
+        for p, upstream_model in cands:
+            body = make_body(p, upstream_model)
             t0 = time.time()
             try:
-                resp = upstream(p, "/chat/completions", body, timeout=12 if p is cands[0][0] else 45)
+                resp = upstream(p, "/chat/completions", body, timeout=15 if casual else 45)
                 if stream:
-                    self.send_response(200)
-                    self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-                    self.send_header("Cache-Control", "no-cache")
-                    self.send_header("X-Gateway-Provider", urllib.parse.quote(p["name"]))
-                    if pts is not None:
-                        self.send_header("X-Points-Charged",str(pts.get("charged",0)))
-                        self.send_header("X-Points-Balance",str(pts.get("balance","")))
-                        self.send_header("X-Points-Message",urllib.parse.quote(pts.get("message","")))
-                    self.end_headers()
-                    _buf = b""; _usage = None
-                    while True:
-                        chunk = resp.read1(8192) if hasattr(resp,"read1") else resp.read(8192)
-                        if not chunk:
-                            break
-                        self.wfile.write(chunk); self.wfile.flush()
-                        _buf += chunk
-                        while b"\n" in _buf:
-                            _line, _buf = _buf.split(b"\n", 1)
-                            _line = _line.strip()
-                            if _line.startswith(b"data:") and b"usage" in _line:
-                                try:
-                                    _u = json.loads(_line[5:]).get("usage")
-                                    if _u: _usage = _u
-                                except Exception: pass
-                    log_call(p["name"], upstream_model, True, 200, int((time.time() - t0) * 1000), "", ukey, _usage)
+                    send_stream(p, upstream_model, resp, b"", t0)
                     return
                 data = resp.read()
                 try: _usage = json.loads(data or b"{}").get("usage")
