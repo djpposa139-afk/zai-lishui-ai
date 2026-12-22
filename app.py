@@ -1206,6 +1206,52 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": True})
             if path == "/api/admin/provider/check":
                 return self.check_provider(conn, body.get("id"))
+            if path == "/api/admin/selftest":
+                # 真实对话自测：每家节点各发一句「你好」走完整参数，报成败原因；
+                # 附最近失败记录（节点/状态/耗时/原因，不含聊天内容）。
+                results = []
+                for sp, sm in candidates("auto"):
+                    st0 = time.time()
+                    try:
+                        sbody = {"model": sm, "stream": False, "max_tokens": 512,
+                                 "messages": inject_knowledge(
+                                     [{"role": "user", "content": "你好"}])}
+                        burl = sp["base_url"] or ""
+                        if "bigmodel.cn" in burl: sbody["thinking"] = {"type": "disabled"}
+                        elif "generativelanguage.googleapis.com" in burl:
+                            sbody["reasoning_effort"] = "minimal"
+                        sr = upstream(sp, "/chat/completions", sbody, timeout=30)
+                        sj = json.loads(sr.read() or b"{}")
+                        sch = (sj.get("choices") or [{}])[0]
+                        stext = str(((sch.get("message") or {}).get("content")) or "").strip()
+                        results.append({"provider": sp["name"], "model": sm,
+                            "ok": bool(stext),
+                            "ms": int((time.time()-st0)*1000),
+                            "finish": str(sch.get("finish_reason") or ""),
+                            "reply": stext[:80],
+                            "error": "" if stext else "空回复"})
+                        log_call(sp["name"], sm, bool(stext), 200,
+                                 int((time.time()-st0)*1000),
+                                 "" if stext else "自测空回复", "selftest")
+                    except urllib.error.HTTPError as se:
+                        detail = se.read()[:200].decode("utf-8", "ignore")
+                        results.append({"provider": sp["name"], "model": sm,
+                            "ok": False, "ms": int((time.time()-st0)*1000),
+                            "finish": "", "reply": "",
+                            "error": f"HTTP {se.code} {detail}"})
+                        log_call(sp["name"], sm, False, se.code,
+                                 int((time.time()-st0)*1000), detail, "selftest")
+                    except Exception as se:
+                        results.append({"provider": sp["name"], "model": sm,
+                            "ok": False, "ms": int((time.time()-st0)*1000),
+                            "finish": "", "reply": "", "error": str(se)[:160]})
+                        log_call(sp["name"], sm, False, 0,
+                                 int((time.time()-st0)*1000), str(se)[:160], "selftest")
+                fails = conn.execute(
+                    "SELECT ts,provider,model,status,latency_ms,error FROM calls "
+                    "WHERE ok=0 ORDER BY ts DESC LIMIT 20").fetchall()
+                return self.send_json({"ok": True, "results": results,
+                    "recent_failures": [dict(f) for f in fails]})
             if path == "/api/admin/check-all":
                 ids = [r["id"] for r in conn.execute("SELECT id FROM providers ORDER BY priority")]
                 results = []
@@ -1381,9 +1427,11 @@ class Handler(BaseHTTPRequestHandler):
         errors = []
         injected = inject_knowledge(payload.get("messages") or [])
         injected = injected if casual else injected[-9:]
-        try: _mt=max(64,min(int(payload.get("max_tokens") or 300),400))
-        except Exception: _mt=300
-        if casual: _mt=min(_mt,160)
+        # 2026-12-23 根因修复：闲聊 max_tokens=160 太小，Gemini 等思考型模型
+        # 思考 token 计入上限，正文没写完就 finish=length（半句）甚至正文为空。
+        # 保底 512、上限 1024，回复长度靠系统提示控制，不靠截断。
+        try: _mt=max(512,min(int(payload.get("max_tokens") or 512),1024))
+        except Exception: _mt=512
         def make_body(p, upstream_model):
             body = dict(payload)
             body["model"] = upstream_model
@@ -1401,6 +1449,29 @@ class Handler(BaseHTTPRequestHandler):
             body = make_body(p, upstream_model)
             body.pop("reasoning_effort", None); body.pop("thinking", None)
             return body
+        def fallback_complete(exclude_name):
+            # 流断/半句/空回复时，换其他节点非流式拿完整回复（去私有参数）
+            for fp, fm in cands:
+                if fp["name"] == exclude_name: continue
+                ft0 = time.time()
+                try:
+                    fb = make_body_plain(fp, fm); fb["stream"] = False
+                    fr = upstream(fp, "/chat/completions", fb, timeout=30)
+                    fdata = fr.read()
+                    fj = json.loads(fdata or b"{}")
+                    fch = (fj.get("choices") or [{}])[0]
+                    ftext = str(((fch.get("message") or {}).get("content")) or "").strip()
+                    if ftext:
+                        log_call(fp["name"], fm, True, 200,
+                                 int((time.time()-ft0)*1000), "流不完整补发", ukey,
+                                 fj.get("usage"))
+                        return ftext
+                    log_call(fp["name"], fm, False, 0,
+                             int((time.time()-ft0)*1000), "补发仍空回复", ukey)
+                except Exception as fe:
+                    log_call(fp["name"], fm, False, 0,
+                             int((time.time()-ft0)*1000), str(fe)[:160], ukey)
+            return ""
         def send_stream(p, upstream_model, resp, prefix, t0):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -1412,24 +1483,53 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("X-Points-Balance",str(pts.get("balance","")))
                 self.send_header("X-Points-Message",urllib.parse.quote(pts.get("message","")))
             self.end_headers()
-            _buf = b""; _usage = None
+            _buf = b""; _usage = None; _text = ""; _finish = ""; _done = False
             def emit(chunk):
-                nonlocal _buf, _usage
+                nonlocal _buf, _usage, _text, _finish, _done
                 self.wfile.write(chunk); self.wfile.flush()  # 首帧先发，逐块立刻推
                 _buf += chunk
                 while b"\n" in _buf:
                     _line, _buf = _buf.split(b"\n", 1)
                     _line = _line.strip()
-                    if _line.startswith(b"data:") and b"usage" in _line:
-                        try:
-                            _u = json.loads(_line[5:]).get("usage")
-                            if _u: _usage = _u
-                        except Exception: pass
+                    if not _line.startswith(b"data:"): continue
+                    _d = _line[5:].strip()
+                    if _d == b"[DONE]": _done = True; continue
+                    try:
+                        _ev = json.loads(_d)
+                        if _ev.get("usage"): _usage = _ev["usage"]
+                        _ch = (_ev.get("choices") or [{}])[0]
+                        if _ch.get("finish_reason"): _finish = str(_ch["finish_reason"])
+                        _c = ((_ch.get("delta") or _ch.get("message") or {}).get("content"))
+                        if isinstance(_c, str): _text += _c
+                    except Exception: pass
             if prefix: emit(prefix)
-            while True:
-                chunk = resp.read1(8192) if hasattr(resp,"read1") else resp.read(8192)
-                if not chunk: break
-                emit(chunk)
+            _stream_err = ""
+            try:
+                while True:
+                    chunk = resp.read1(8192) if hasattr(resp,"read1") else resp.read(8192)
+                    if not chunk: break
+                    emit(chunk)
+            except Exception as _se:
+                _stream_err = str(_se)[:120]
+            # 完整性判定：没收到 [DONE]/finish=stop，或 finish=length 半句截断，
+            # 或正文为空，都不算成功——换节点补完整回复，用 zls_replace 替换半句。
+            _complete = bool(_text.strip()) and _finish != "length" and (_done or _finish in ("stop","tool_calls"))
+            if not _complete:
+                _why = _stream_err or (f"finish={_finish or '无'} done={_done} 正文{len(_text.strip())}字")
+                log_call(p["name"], upstream_model, False, 0,
+                         int((time.time() - t0) * 1000), "流不完整: "+_why, ukey, _usage)
+                _full = fallback_complete(p["name"])
+                if _full:
+                    _frame = "data: " + json.dumps({"zls_replace": _full},
+                        ensure_ascii=False) + "\n\ndata: [DONE]\n\n"
+                    try:
+                        self.wfile.write(_frame.encode()); self.wfile.flush()
+                    except Exception: pass
+                    return
+                # 补发也失败：已有半句就保留半句（比报错强），全空则让 App 重试
+                if _text.strip():
+                    return
+                raise IOError("流为空且补发失败")
             log_call(p["name"], upstream_model, True, 200, int((time.time() - t0) * 1000), "", ukey, _usage)
         # 并行竞速：stream+auto+至少2家快节点，谁先出首字谁赢
         if stream and model in ("auto","") and len(cands) >= 2:
@@ -1471,8 +1571,21 @@ class Handler(BaseHTTPRequestHandler):
                     send_stream(p, upstream_model, resp, _pre, t0)
                     return
                 data = resp.read()
-                try: _usage = json.loads(data or b"{}").get("usage")
-                except Exception: _usage = None
+                try:
+                    _j = json.loads(data or b"{}"); _usage = _j.get("usage")
+                    _ch0 = (_j.get("choices") or [{}])[0]
+                    _txt = str(((_ch0.get("message") or {}).get("content")) or "").strip()
+                    _fin = str(_ch0.get("finish_reason") or "")
+                except Exception:
+                    _usage = None; _txt = ""; _fin = ""
+                if not _txt or (_fin == "length" and len(_txt) < 20):
+                    # 2026-12-23：上游 200 但正文空/半句（思考 token 吃光额度）
+                    # 以前直接回给 Worker 被退款且不换节点，是间歇失败主因之一。
+                    errors.append(f"{p['name']}: 空回复/半句 finish={_fin or '无'}")
+                    log_call(p["name"], upstream_model, False, resp.status,
+                             int((time.time() - t0) * 1000),
+                             f"空回复/半句 finish={_fin or '无'} 正文{len(_txt)}字", ukey, _usage)
+                    continue
                 log_call(p["name"], upstream_model, True, resp.status, int((time.time() - t0) * 1000), "", ukey, _usage)
                 self.send_response(resp.status)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -2307,10 +2420,11 @@ div[style*="overflow-x:auto"]{touch-action:pan-x pan-y;-webkit-overflow-scrollin
 <p style="font-size:18px;color:#6e6e73">柱顶数字＝该时段 Token 合计，柱下数字＝调用次数；点住/悬停柱子看每个平台明细。</p></div>
 <div class="card"><div class="row" style="align-items:center"><div><h2 style="margin:0">免费节点</h2>
 <small>填入你自己的 Key 后启用，网关按优先级自动路由、失败自动切换。Key 加密存储，不显示明文。</small></div>
-<div style="flex:0"><button onclick="checkAll()">一键检测全部（可用自动启用）</button>
+<div style="flex:0"><button onclick="selfTest()">真实对话自测（发「你好」）</button>
+<button onclick="checkAll()">一键检测全部（可用自动启用）</button>
 <button class="ghost" onclick="editProvider()">新增节点</button></div></div>
 <table><thead><tr><th>节点</th><th>状态</th><th>优先级</th><th>Key</th><th>模型</th><th>操作</th></tr></thead>
-<tbody id="rows"></tbody></table></div>
+<tbody id="rows"></tbody></table><div id="selfTestOut" style="white-space:pre-wrap;font-size:16px;line-height:1.7"></div></div>
 <div class="card" id="editor" style="display:none"><h2 id="edTitle">编辑节点</h2>
 <input type="hidden" id="f_id">
 <div class="row"><div><label>名称</label><input id="f_name"></div>
@@ -2535,6 +2649,16 @@ async function delProvider(id){if(!confirm('确定删除这个节点？'))return
 await api('/api/admin/provider/delete',{id});load();}
 async function checkOne(id){await api('/api/admin/provider/check',{id});load();}
 async function checkAll(){await api('/api/admin/check-all',{});load();}
+async function selfTest(){const o=document.getElementById('selfTestOut');
+o.textContent='正在逐家发「你好」真实对话自测…';
+const {data}=await api('/api/admin/selftest',{});
+if(!data.ok){o.textContent='自测失败：'+(data.error||'');return;}
+let t=data.results.map(r=>(r.ok?'✅ ':'❌ ')+r.provider+'（'+r.model+'）'+r.ms+'ms '+
+(r.ok?'回复：'+r.reply:'失败：'+r.error)).join('\n');
+if(data.recent_failures&&data.recent_failures.length){
+t+='\n\n最近失败记录：\n'+data.recent_failures.map(f=>
+new Date(f.ts*1000).toLocaleString()+' '+f.provider+' '+f.latency_ms+'ms '+(f.error||'')).join('\n');}
+o.textContent=t;}
 async function saveApp(){const body={daily_limit:+document.getElementById('dlimit').value,
 sensitive_words:document.getElementById('swords').value};
 const ak=document.getElementById('appkey').value;
