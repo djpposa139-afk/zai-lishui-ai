@@ -9,14 +9,15 @@
 - Key 加密存储（HMAC 流加密 + 完整性校验，密钥来自 GATEWAY_SECRET 或本地 .secret 文件）
 启动：python3 app.py  （环境变量 PORT、ADMIN_USERNAME、ADMIN_PASSWORD、GATEWAY_SECRET、GATEWAY_API_KEY）
 """
-import asyncio, base64, glob, hashlib, hmac, json, os, re, secrets, sqlite3, threading, time
+import asyncio, base64, glob, hashlib, hmac, ipaddress, json, os, re, secrets, shutil, socket, sqlite3, subprocess, threading, time
 import urllib.request, urllib.error, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(ROOT, "gateway.db")
+DB_PATH = os.environ.get("GATEWAY_DB_PATH") or os.path.join(ROOT, "gateway.db")
 PORT = int(os.environ.get("PORT", "8080"))
+BOOT_TS = time.time()
 BRAND = os.environ.get("BRAND_NAME", "在溧水 AI 助手")
 
 # ---------- APK 镜像（在溧水更新第三源，2026-12-21） ----------
@@ -238,12 +239,15 @@ PRESETS = [
 # 薅到的免费服务器总览（后台显示；可在后台改 JSON 覆盖，存 settings.servers_json）
 # ssh 只写主机/端口/登录方式，不写密钥/密码
 SERVERS = [
-    {"name":"Altare 免费服务器 zai-lishui-backup","kind":"免费服务器","spec":"Ubuntu 24.04 · 4GB内存 · 125% CPU · 15GB硬盘 · 布拉格","quota":"Always Free 免费档，不绑卡；拥挤可能停机，需Discord关联保活","status":"网关运行中（本后台所在服务器）","console":"https://console.altare.gg/server/bedcfe8d-a829-4398-b6a4-adbb18388f9b/console","ssh":"ssh root@cz-prg01.altare.global -p 25328（密钥登录）","note":"放 token 网关+AI助手；部署走网页控制台","rules":"规则：Always Free不绑卡；容器非完整虚拟机无systemd；免费节点拥挤可能停机，停机需关联Discord重启；禁止公开代理/挖矿/小号刷分/滥用流量；保活随机间隔约每小时检查，挂了自动恢复；不要存Google/Discord登录模拟保活。","use":"放 token 网关+AI助手常驻服务、免费API聚合、后台总览；不适合语音中转（延迟/拥挤停机）。"},
-    {"name":"InstaBox 免费沙盒","kind":"免费服务器","spec":"4核 · 8GiB内存 · 20GiB持久盘","quota":"Free Plan 永不计费，不绑卡；空闲30分钟暂停，单次最长2小时（涨到8小时）","status":"注册中","console":"https://instabox.sh","ssh":"控制台内查看 SSH 连接（密钥登录）","note":"临时算力/编译/跑重活，不能当正式服务器；数据放持久盘","rules":"规则：Free Plan不绑卡永不计费；空闲30分钟自动暂停，单次最长2小时随使用涨到8小时；暂停数据保留，持久数据必须放持久盘；禁止挖矿/公开代理/滥用/小号多开；保活只能正常使用续时，挂机不用不续命，不要脚本刷活跃。","use":"临时编译、打包APK、跑重活/批处理、测试环境；不适合常驻服务（空闲暂停）。"},
-    {"name":"腾讯云上海轻量（主力中转）","kind":"服务器","spec":"2核2G · 4Mbps · 50GB SSD · 上海","quota":"99元/年，2027-12-20到期，300GB/月出站","status":"运行中","console":"https://console.cloud.tencent.com/lighthouse","ssh":"腾讯云控制台查看（密钥/密码登录）","note":"在溧水语音/视频中转+信令，turn 直连不走 Cloudflare","rules":"规则：付费99元/年，2027-12-20到期；300GB/月出站超额限速/收费；禁止违规内容/未备案对外网站；turn直连不走Cloudflare代理；保活靠服务自启+健康检查，勿改安全组UDP/TCP中转端口。","use":"在溧水语音/视频主力中转+信令、国内低延迟入口；不适合放大量媒体文件（带宽小）。"},
-    {"name":"Supabase zai-lishui","kind":"免费数据库","spec":"Postgres · 新加坡 · Free","quota":"免费档额度以控制台为准","status":"运行中","console":"https://supabase.com/dashboard/project/bhofbhgapadepqhvcelv","ssh":"","note":"在溧水账号/积分/反馈数据","rules":"规则：Free档有数据库/带宽/存储额度，长期不活跃可能暂停；禁止存违规内容；保活靠App正常访问；密钥只放服务器环境变量，不进App/聊天。","use":"在溧水账号、积分、邀请、反馈等结构化数据；不适合存大文件/媒体。"},
-    {"name":"Cloudflare R2 + Worker","kind":"免费存储/边缘","spec":"R2 zai-lishui-media · Worker download/admin","quota":"免费档额度以控制台为准","status":"运行中","console":"https://dash.cloudflare.com","ssh":"","note":"下载页/APK/媒体/后台接口","rules":"规则：免费档有请求/存储/出站额度，超额报错或收费以控制台为准；禁止公开代理/侵权内容分发；turn域名必须灰云直连不代理；发布只保留最新APK。","use":"下载页、APK更新、图片/视频媒体、后台接口、CDN加速；不适合语音中转（turn直连）。"},
-    {"name":"Hugging Face","kind":"免费空间","spec":"Spaces（待配置）","quota":"免费账号无推理额度，只作展示/兜底","status":"待配置","console":"https://huggingface.co/settings/tokens","ssh":"","note":"需要时在后台改状态和链接","rules":"规则：免费账号无推理额度；Spaces免费档会休眠，CPU基础版；禁止挖矿/公开代理/违规模型内容；只作展示/兜底，重要服务不要只放这里。","use":"模型展示、演示Space、兜底页面；不适合正式推理/常驻服务（无免费推理额度、会休眠）。"},
+    {"name":"Render 免费 Web Service（AI网关新家）","kind":"免费服务器","spec":"Python · 512MB内存 · 0.1 CPU · HTTPS","quota":"750免费实例小时/月；15分钟无流量休眠，唤醒约1分钟；免费版无持久盘","status":"运行中（星枢AI中枢所在）","health":"https://zai-lishui-ai.onrender.com/health","traffic":"每月750实例小时；出流量以Render控制台为准","expires":"免费长期；每月750小时用完暂停到下月","usage":"看上方用量图表（每小时/每天/每月真实Token）；实例小时以Render控制台为准","console":"https://dashboard.render.com","ssh":"","note":"电信/Gemini/智谱Key放Render环境变量，重启自动恢复；不存唯一数据","rules":"规则：免费版15分钟无入站流量休眠，下一次请求唤醒约1分钟；每月750免费实例小时，超额免费服务暂停到下月；文件系统临时，重启/重新部署会清空本地SQLite，所以关键Key与管理员/网关钥匙必须放环境变量；禁止小号刷额度。","use":"在溧水AI网关与token后台；适合低频聊天，不适合语音中转。"},
+    {"name":"Altare 免费服务器 zai-lishui-backup","kind":"免费服务器","spec":"Ubuntu 24.04 · 4GB内存 · 125% CPU · 15GB硬盘 · 布拉格","quota":"Always Free 免费档，不绑卡；拥挤可能停机，需Discord关联保活","status":"已废弃（2026-12-22决定不迁移）","traffic":"—","expires":"已废弃，不再续","usage":"已废弃不用","console":"https://console.altare.gg/server/bedcfe8d-a829-4398-b6a4-adbb18388f9b/console","ssh":"ssh root@cz-prg01.altare.global -p 25328（密钥登录）","note":"放 token 网关+AI助手；部署走网页控制台","rules":"规则：Always Free不绑卡；容器非完整虚拟机无systemd；免费节点拥挤可能停机，停机需关联Discord重启；禁止公开代理/挖矿/小号刷分/滥用流量；保活随机间隔约每小时检查，挂了自动恢复；不要存Google/Discord登录模拟保活。","use":"放 token 网关+AI助手常驻服务、免费API聚合、后台总览；不适合语音中转（延迟/拥挤停机）。"},
+    {"name":"InstaBox 免费沙盒","kind":"免费服务器","spec":"4核 · 8GiB内存 · 20GiB持久盘","quota":"Free Plan 永不计费，不绑卡；空闲30分钟暂停，单次最长2小时（涨到8小时）","status":"注册中","traffic":"空闲30分钟暂停","expires":"未确认注册","usage":"未确认注册，无用量","console":"https://instabox.sh","ssh":"控制台内查看 SSH 连接（密钥登录）","note":"临时算力/编译/跑重活，不能当正式服务器；数据放持久盘","rules":"规则：Free Plan不绑卡永不计费；空闲30分钟自动暂停，单次最长2小时随使用涨到8小时；暂停数据保留，持久数据必须放持久盘；禁止挖矿/公开代理/滥用/小号多开；保活只能正常使用续时，挂机不用不续命，不要脚本刷活跃。","use":"临时编译、打包APK、跑重活/批处理、测试环境；不适合常驻服务（空闲暂停）。"},
+    {"name":"腾讯云上海轻量（主力中转）","kind":"服务器","spec":"2核2G · 4Mbps · 50GB SSD · 上海","quota":"99元/年，2027-12-20到期，300GB/月出站","status":"运行中","health":"https://admin.zailishui.dpdns.org/api/version","traffic":"300GB/月出站，4Mbps","expires":"2027-12-20到期","usage":"出站流量以腾讯云控制台为准（300GB/月）","console":"https://console.cloud.tencent.com/lighthouse","ssh":"腾讯云控制台查看（密钥/密码登录）","note":"在溧水语音/视频中转+信令，turn 直连不走 Cloudflare","rules":"规则：付费99元/年，2027-12-20到期；300GB/月出站超额限速/收费；禁止违规内容/未备案对外网站；turn直连不走Cloudflare代理；保活靠服务自启+健康检查，勿改安全组UDP/TCP中转端口。","use":"在溧水语音/视频主力中转+信令、国内低延迟入口；不适合放大量媒体文件（带宽小）。"},
+    {"name":"Supabase zai-lishui","kind":"免费数据库","spec":"Postgres · 新加坡 · Free","quota":"免费档额度以控制台为准","status":"运行中","health":"https://zailishui.cn/","traffic":"免费档额度以控制台为准","expires":"免费长期；长期不活跃可能暂停","usage":"数据库/带宽用量以Supabase控制台为准","console":"https://supabase.com/dashboard/project/bhofbhgapadepqhvcelv","ssh":"","note":"在溧水账号/积分/反馈数据","rules":"规则：Free档有数据库/带宽/存储额度，长期不活跃可能暂停；禁止存违规内容；保活靠App正常访问；密钥只放服务器环境变量，不进App/聊天。","use":"在溧水账号、积分、邀请、反馈等结构化数据；不适合存大文件/媒体。"},
+    {"name":"Cloudflare R2 + Worker","kind":"免费存储/边缘","spec":"R2 zai-lishui-media · Worker download/admin","quota":"免费档额度以控制台为准","status":"运行中","health":"https://zailishui.cn/","traffic":"免费档额度以控制台为准","expires":"免费长期","usage":"请求/存储用量以Cloudflare控制台为准","console":"https://dash.cloudflare.com","ssh":"","note":"下载页/APK/媒体/后台接口","rules":"规则：免费档有请求/存储/出站额度，超额报错或收费以控制台为准；禁止公开代理/侵权内容分发；turn域名必须灰云直连不代理；发布只保留最新APK。","use":"下载页、APK更新、图片/视频媒体、后台接口、CDN加速；不适合语音中转（turn直连）。"},
+    {"name":"Hugging Face","kind":"免费空间","spec":"Spaces（待配置）","quota":"免费账号无推理额度，只作展示/兜底","status":"待配置","traffic":"免费Spaces会休眠","expires":"免费长期","usage":"未配置，无用量","console":"https://huggingface.co/settings/tokens","ssh":"","note":"需要时在后台改状态和链接","rules":"规则：免费账号无推理额度；Spaces免费档会休眠，CPU基础版；禁止挖矿/公开代理/违规模型内容；只作展示/兜底，重要服务不要只放这里。","use":"模型展示、演示Space、兜底页面；不适合正式推理/常驻服务（无免费推理额度、会休眠）。"},
+    {"name":"Faable 免费备用（候选·未注册）","kind":"免费服务器·候选","spec":"欧洲 · 0.6 vCPU · 512MB · 10GB出流量/月","quota":"官方称不绑卡；30分钟无访问休眠、几秒唤醒（待实测）","status":"未注册，未薅到，不能当已拥有","traffic":"10GB出流量/月","expires":"未注册；免费档以官网为准","usage":"未注册，无用量","console":"https://faable.com","health":"","ssh":"","note":"下一步：Google登录注册（弹卡/实名立刻停），部署一份备用网关实测国内速度与稳定性","rules":"新平台长期稳定性未验证；只作备用双活，不放唯一数据；注册不绑卡不实名。","use":"星枢网关备用双活，Render挂了切换。"},
+    {"name":"GitHub（代码+Actions构建）","kind":"免费代码/构建","spec":"仓库 djpposa139-afk/zai-lishui-ai 等 · Actions","quota":"私有仓2000分钟/月免费构建","status":"运行中","traffic":"私有仓2000分钟/月构建","expires":"免费长期；分钟每月重置","usage":"Actions分钟以GitHub Settings→Billing为准","console":"https://github.com/djpposa139-afk","health":"","ssh":"","note":"网关代码、iOS原生构建都在这里；推代码后Render手动部署","rules":"Key绝不进仓库；免费分钟省着用。","use":"代码托管、iOS打包、网关部署源。"},
 ]
 # token 节点控制台入口（按 Base URL 匹配）
 CONSOLES = {
@@ -267,9 +271,75 @@ def servers_overview():
     if raw:
         try:
             v=json.loads(raw)
-            if isinstance(v,list) and v: return v
+            if isinstance(v,list) and v:
+                names=[str(x.get("name","")) for x in v if isinstance(x,dict)]
+                for d in SERVERS:
+                    hit=[x for x in v if isinstance(x,dict) and str(x.get("name","")).split("（")[0].split(" ")[0]==d["name"].split("（")[0].split(" ")[0]]
+                    if hit:
+                        for k in ("health","console","traffic","expires","usage"):
+                            if d.get(k) and not hit[0].get(k): hit[0][k]=d[k]
+                        if "Altare" in str(hit[0].get("name","")) and "运行中" in str(hit[0].get("status","")):
+                            hit[0]["status"]="已废弃（2026-12-22决定不迁移）"
+                    else:
+                        v.append(dict(d))
+                return v
         except Exception: pass
-    return SERVERS
+    return [dict(x) for x in SERVERS]
+
+def run_preset_command(cmd):
+    """命令台：只跑预置安全命令（无任意 shell，防密钥泄露）。"""
+    try:
+        if cmd=="health":
+            conn=db(); rows=conn.execute("SELECT COUNT(*) c, SUM(CASE WHEN enabled=1 AND api_key_enc!='' THEN 1 ELSE 0 END) r FROM providers").fetchone(); conn.close()
+            kb={os.path.basename(f):os.path.getsize(f) for f in sorted(glob.glob(os.path.join(ROOT,"knowledge*.md")))}
+            return f"网关正常\n已运行 {int(time.time()-BOOT_TS)} 秒\nToken节点 {rows['c']} 个，可用 {rows['r'] or 0} 个\n知识库 {kb}"
+        if cmd=="disk":
+            u=shutil.disk_usage(ROOT); return f"磁盘 总 {u.total//2**20}MB 已用 {u.used//2**20}MB 剩余 {u.free//2**20}MB"
+        if cmd=="memory":
+            try:
+                m={}
+                for line in open("/proc/meminfo"):
+                    k,v=line.split(":",1); m[k]=v.strip()
+                return f"内存总量 {m.get('MemTotal','?')}\n可用 {m.get('MemAvailable','?')}"
+            except Exception: return "此环境读不到内存信息"
+        if cmd=="load":
+            try: la=os.getloadavg()
+            except Exception: la=(0,0,0)
+            return f"CPU {os.cpu_count()} 核\n负载(1/5/15分钟) {la[0]:.2f} / {la[1]:.2f} / {la[2]:.2f}\n北京时间 {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(time.time()+8*3600))}"
+        if cmd=="processes":
+            out=subprocess.run(["ps","aux"],capture_output=True,text=True,timeout=5).stdout
+            lines=[l for l in out.splitlines() if not re.search(r"KEY|TOKEN|SECRET|PASSWORD",l,re.I)]
+            return "\n".join(lines[:25])[:4000]
+        if cmd=="net":
+            return "\n".join(f"{x.get('name')}: {probe_server(x.get('health') or '')}" for x in servers_overview() if x.get("health"))
+    except Exception as e:
+        return "执行失败："+type(e).__name__
+    return "未知命令"
+
+def probe_server(url):
+    """总控检测/唤醒：只探公开 http(s) 地址，防 SSRF 打内网。"""
+    u=urlparse(str(url or "").strip())
+    if u.scheme not in ("http","https") or not u.hostname:
+        return {"ok":False,"error":"没有可检测的健康地址"}
+    host=u.hostname.lower()
+    if host in ("localhost",) or host.endswith((".local",".internal",".lan")):
+        return {"ok":False,"error":"内网地址不检测"}
+    try:
+        ip=ipaddress.ip_address(host)
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+            return {"ok":False,"error":"内网地址不检测"}
+    except ValueError:
+        pass  # 域名由管理员在总控页配置，允许检测
+    t0=time.time()
+    try:
+        req=urllib.request.Request(u.geturl(),headers={"User-Agent":"Xingshu-ServerCtl/1.0"})
+        with urllib.request.urlopen(req,timeout=10) as r:
+            r.read(2048)
+            return {"ok":r.status<400,"code":r.status,"ms":int((time.time()-t0)*1000)}
+    except urllib.error.HTTPError as e:
+        return {"ok":e.code<400,"code":e.code,"ms":int((time.time()-t0)*1000)}
+    except Exception as e:
+        return {"ok":False,"error":type(e).__name__,"ms":int((time.time()-t0)*1000)}
 def console_for(base_url):
     for k,v in CONSOLES.items():
         if k in (base_url or ""): return v
@@ -330,6 +400,23 @@ def init_db():
         if not conn.execute("SELECT id FROM providers WHERE base_url=?", (url,)).fetchone():
             conn.execute("INSERT INTO providers(name,base_url,priority,note,models) VALUES(?,?,?,?,?)",
                          (name, url, (i + 1) * 10, note, models))
+    # Render 免费版文件系统会在重启/重新部署后清空：关键节点每次启动从环境变量恢复。
+    # Key 只放在 Render Environment，绝不写进代码包；电信优先烧到期额度。
+    env_providers = [
+        ("TELECOM_API_KEY", "https://api-maas.teleai.com.cn/v1", 10, "Xing4.1-Preview"),
+        ("GEMINI_API_KEY", "https://generativelanguage.googleapis.com/v1beta/openai", 20, "gemini-flash-latest"),
+        ("ZHIPU_API_KEY", "https://open.bigmodel.cn/api/paas/v4", 30, "glm-4.7-flash"),
+    ]
+    for env_name, base_url, priority, model in env_providers:
+        key = (os.environ.get(env_name) or "").strip()
+        if key:
+            conn.execute(
+                "UPDATE providers SET api_key_enc=?, enabled=1, priority=?, models=? WHERE base_url=?",
+                (encrypt(key), priority, model, base_url),
+            )
+    # 全新重建不启用本机 GPT4Free 兜底，避免 health 假 ready、请求误走不存在的本机服务。
+    if os.environ.get("ENABLE_G4F", "").strip() != "1":
+        conn.execute("UPDATE providers SET enabled=0 WHERE base_url LIKE 'http://127.0.0.1%'")
     # 管理员账号密码：环境变量优先，其次首次设置（老部署没设账号时默认 admin，可在后台改）
     env_user = (os.environ.get("ADMIN_USERNAME") or os.environ.get("ADMIN_USER") or "").strip()
     if env_user:
@@ -1092,6 +1179,14 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(v,list): return self.send_json({"ok":False,"error":"servers 必须是数组"},400)
                 set_setting("servers_json", json.dumps(v,ensure_ascii=False))
                 return self.send_json({"ok":True})
+            if path == "/api/admin/servers/check":
+                sv=servers_overview()
+                idx=body.get("index")
+                if isinstance(idx,int) and 0<=idx<len(sv):
+                    return self.send_json({"ok":True,"index":idx,"result":probe_server(sv[idx].get("health") or "")})
+                return self.send_json({"ok":True,"results":[probe_server(x.get("health") or "") for x in sv]})
+            if path == "/api/admin/servers/command":
+                return self.send_json({"ok":True,"output":run_preset_command(str(body.get("cmd") or ""))})
             if path == "/api/admin/account":
                 user = str(body.get("username") or "").strip()
                 pw = str(body.get("password") or "")
@@ -2013,7 +2108,7 @@ small{color:#6e6e73}.row{display:flex;gap:12px;flex-wrap:wrap}.row>div{flex:1;mi
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
 .mini{border:0;border-radius:14px;padding:16px;background:#f5f5f7}
 .mini h3{margin:0 0 6px;font-size:17px}.mini p{margin:4px 0}
-.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.srvIcon{width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#0071e3,#00c7be);display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer}.srvIcon svg{width:28px;height:28px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.srvHead{display:flex;gap:12px;align-items:center}.srvHead h3{margin:0}.consoleBtn{display:inline-block;background:#0071e3;color:#fff!important;padding:10px 18px;border-radius:999px;font-size:18px;font-weight:600;text-decoration:none}.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .btns button,.btns a{font-size:14px;padding:7px 14px}
 .btns a{background:#0071e3;color:#fff;border-radius:980px;text-decoration:none}
 .sum{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
@@ -2088,10 +2183,35 @@ small{color:#6e6e73}.row{display:flex;gap:12px;flex-wrap:wrap}.row>div{flex:1;mi
 <tbody id="quotaRows"></tbody></table></div>
 <p id="quotaTotal" style="font-size:20px;font-weight:600"></p></div>
 
-<div class="card"><h2 style="margin-top:0">薅到的免费服务器 / Token 总览</h2>
-<small>在溧水 · 全部免费资源都在这里看：状态、额度、控制台、配置连接。Key 只显示已填/未填，不显示明文；SSH 只显示主机端口，密钥不进后台。</small>
+<div class="card"><h2 style="margin-top:0;font-size:28px">服务器总控</h2>
+<small style="font-size:18px">全部免费服务器都在这一页调取：点「检测/唤醒」看真活没活、点「打开控制台」直达各平台控制权（Google 登录托管）、复制 SSH 连接。重启/重新部署在各平台控制台里操作，本页不假装能远程重启。Key 不显示明文，SSH 只显示主机端口。</small>
 <div class="sum" id="summary" style="margin-top:14px"></div>
-<h3>免费服务器</h3><div class="grid" id="servers"></div>
+<p><button style="font-size:20px" onclick="checkAllServers()">全部检测 / 唤醒</button>
+<button class="ghost" style="font-size:20px" onclick="editServer(-1)">新增服务器</button>
+<span id="srvMsg" style="font-size:18px"></span></p>
+<div class="grid" id="servers"></div>
+<div style="margin-top:16px"><h3>命令台</h3>
+<small style="font-size:16px">本机（星枢网关）预置安全命令，点一下就执行看结果；不开放任意命令，防止密钥被带走。远程服务器在下面选好、写命令，生成 SSH 命令复制到终端执行，或点卡片进控制台。</small>
+<p><button class="ghost" onclick="runCmd('health')">网关状态</button>
+<button class="ghost" onclick="runCmd('disk')">磁盘</button>
+<button class="ghost" onclick="runCmd('memory')">内存</button>
+<button class="ghost" onclick="runCmd('load')">负载/时间</button>
+<button class="ghost" onclick="runCmd('processes')">进程</button>
+<button class="ghost" onclick="runCmd('net')">全服务器连通</button></p>
+<pre id="cmdOut" style="background:#111;color:#d6ffd6;padding:14px;border-radius:12px;white-space:pre-wrap;word-break:break-all;font-size:15px;min-height:60px">点上面按钮执行命令，结果显示在这里</pre>
+<p><select id="cmdServer" style="font-size:18px;max-width:100%"></select>
+<input id="cmdText" placeholder="远程命令，如 systemctl status render-keepalive" style="font-size:18px">
+<button onclick="genSshCmd()">生成SSH命令</button></p>
+<pre id="sshOut" style="background:#f5f5f7;padding:12px;border-radius:12px;white-space:pre-wrap;word-break:break-all;font-size:15px"></pre></div>
+<div id="srvEditor" style="display:none;margin-top:16px"><h3 id="srvEdTitle">编辑服务器</h3>
+<label>名称<input id="sv_name"></label><label>类型<input id="sv_kind"></label>
+<label>配置<input id="sv_spec"></label><label>额度/规则口径<input id="sv_quota"></label>
+<label>状态<input id="sv_status"></label><label>流量<input id="sv_traffic"></label><label>到期/重置<input id="sv_expires"></label><label>控制台链接<input id="sv_console"></label>
+<label>健康检测地址（检测/唤醒用）<input id="sv_health"></label>
+<label>SSH连接（不写密码/密钥）<input id="sv_ssh"></label>
+<label>用量<input id="sv_usage"></label><label>推荐用途<input id="sv_use"></label><label>规则<input id="sv_rules"></label>
+<label>备注<textarea id="sv_note" rows="2"></textarea></label>
+<p><button onclick="saveServer()">保存</button> <button class="ghost" onclick="document.getElementById('srvEditor').style.display='none'">取消</button></p></div>
 <h3 style="margin-top:22px">Token 节点</h3><div class="grid" id="tokens"></div>
 <details style="margin-top:18px"><summary>编辑服务器清单（JSON）</summary>
 <textarea id="serversJson" rows="8"></textarea>
@@ -2176,12 +2296,70 @@ if(h.startsWith('未配置'))return '<span class="tag gray">'+h+'</span>';
 return '<span class="tag bad">'+h+'</span>';}
 function esc(x){return String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function copyTxt(t){navigator.clipboard&&navigator.clipboard.writeText(t);alert('已复制连接信息');}
-function renderOverview(data){const sv=data.servers||[];
+let serverList=[],serverProbe={};
+function probeTag(i){const r=serverProbe[i];if(!r)return '<span class="tag gray">未检测</span>';
+if(r.checking)return '<span class="tag">检测中…</span>';
+if(r.ok)return '<span class="tag ok">● 正常 '+r.code+' · '+r.ms+'ms</span>';
+return '<span class="tag bad">● 异常 '+(r.code||r.error||'')+(r.ms?' · '+r.ms+'ms':'')+'</span>';}
+let srvExpanded={};
+function srvIconSvg(kind){const k=String(kind||'');
+const paths=k.includes('数据库')?'<ellipse cx="12" cy="5" rx="7" ry="3"/><path d="M5 5v14c0 1.7 3.1 3 7 3s7-1.3 7-3V5"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>'
+:k.includes('存储')||k.includes('边缘')?'<path d="M7 18a4.5 4.5 0 1 1 .6-8.96A6 6 0 0 1 19 11a4 4 0 0 1-1 7.87"/>'
+:k.includes('代码')||k.includes('构建')?'<path d="m8 8-4 4 4 4M16 8l4 4-4 4"/>'
+:k.includes('候选')?'<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'
+:'<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>';
+return '<svg viewBox="0 0 24 24">'+paths+'</svg>';}
+function toggleSrv(i){srvExpanded[i]=!srvExpanded[i];renderServers();}
+function renderServers(){document.getElementById('servers').innerHTML=serverList.map((x,i)=>{const open=!!srvExpanded[i];
+return '<div class="mini"><div class="srvHead"><div class="srvIcon" title="点开看规则" onclick="toggleSrv('+i+')">'+srvIconSvg(x.kind)+'</div><div><h3>'+esc(x.name)+'</h3><span class="tag">'+esc(x.kind||'服务器')+'</span> <span class="tag ok">'+esc(x.status||'')+'</span> '+probeTag(i)+'</div></div>'
++'<div class="btns">'+(x.console?'<a class="consoleBtn" href="'+esc(x.console)+'" target="_blank" rel="noopener">打开服务端控制台</a>':'')
++(x.health?'<button onclick="checkServer('+i+')">检测/唤醒</button>':'')
++'<button class="ghost" onclick="toggleSrv('+i+')">'+(open?'收起规则':'展开规则')+'</button>'
++(x.ssh?'<button class="ghost" onclick="copyTxt(this.dataset.t)" data-t="'+esc(x.ssh)+'">复制SSH</button>':'')
++'<button class="ghost" onclick="editServer('+i+')">编辑</button><button class="ghost" onclick="delServer('+i+')">删除</button></div>'
++(open?'<div style="margin-top:10px"><p><small>额度：'+esc(x.quota||'')+'</small></p>'
++(x.ssh?'<p><small>连接：'+esc(x.ssh)+'</small></p>':'')
++'<p><small>用量：'+esc(x.usage||'以控制台为准')+'</small></p>'+(x.use?'<p><small style="color:#1a7f37">推荐用途：'+esc(x.use)+'</small></p>':'')
++(x.rules?'<p><small style="color:#b7791f">规则：'+esc(x.rules)+'</small></p>':'')
++'<p><small>'+esc(x.note||'')+'</small></p></div>':'')
++'</div>';}).join('');
+document.getElementById('serversJson').value=JSON.stringify(serverList,null,2);const cs=document.getElementById('cmdServer');if(cs)cs.innerHTML=serverList.map((x,i)=>'<option value="'+i+'">'+esc(x.name)+'</option>').join('');}
+async function runCmd(c){const o=document.getElementById('cmdOut');o.textContent='执行中…';
+const {data}=await api('/api/admin/servers/command',{cmd:c});o.textContent=(data&&data.output)||'执行失败';}
+function genSshCmd(){const i=+document.getElementById('cmdServer').value;const x=serverList[i]||{};
+const cmd=document.getElementById('cmdText').value.trim();const o=document.getElementById('sshOut');
+if(!cmd){o.textContent='先写要执行的命令';return;}
+if(!x.ssh||x.ssh.indexOf('ssh ')!==0){o.textContent='这台没有直连SSH（'+(x.name||'')+'），点卡片「打开控制台」在平台控制台里执行：'+cmd;return;}
+const base=x.ssh.split('（')[0].trim();
+o.textContent=base+" '"+cmd.replace(/'/g,"'\\''")+"'";
+navigator.clipboard&&navigator.clipboard.writeText(o.textContent);o.textContent+='\n（已复制，粘贴到终端执行）';}
+async function checkServer(i){serverProbe[i]={checking:true};renderServers();
+const {data}=await api('/api/admin/servers/check',{index:i});
+serverProbe[i]=(data&&data.result)||{ok:false,error:'检测失败'};renderServers();}
+async function checkAllServers(){const m=document.getElementById('srvMsg');m.textContent='正在逐台检测/唤醒…';
+serverList.forEach((x,i)=>{if(x.health)serverProbe[i]={checking:true};});renderServers();
+const {data}=await api('/api/admin/servers/check',{});
+(data.results||[]).forEach((r,i)=>serverProbe[i]=r);renderServers();
+const ok=(data.results||[]).filter(r=>r.ok).length;m.textContent='检测完：'+ok+' 台正常（无健康地址的未检测）';}
+let srvEditIdx=-1;
+function editServer(i){srvEditIdx=i;const x=i>=0?serverList[i]:{};
+document.getElementById('srvEdTitle').textContent=i>=0?'编辑服务器':'新增服务器';
+['name','kind','spec','quota','status','traffic','expires','usage','console','health','ssh','use','rules','note'].forEach(k=>document.getElementById('sv_'+k).value=x[k]||'');
+document.getElementById('srvEditor').style.display='block';
+document.getElementById('srvEditor').scrollIntoView({behavior:'smooth'});}
+async function persistServers(){const {data}=await api('/api/admin/servers',{servers:serverList});
+if(!data.ok)alert('保存失败');renderServers();}
+async function saveServer(){const x={};['name','kind','spec','quota','status','traffic','expires','usage','console','health','ssh','use','rules','note'].forEach(k=>x[k]=document.getElementById('sv_'+k).value.trim());
+if(!x.name){alert('先填名称');return;}
+if(srvEditIdx>=0)serverList[srvEditIdx]=x;else serverList.push(x);
+document.getElementById('srvEditor').style.display='none';await persistServers();alert('已保存');}
+async function delServer(i){if(!confirm('删除「'+serverList[i].name+'」？'))return;serverList.splice(i,1);serverProbe={};await persistServers();}
+function renderOverview(data){serverList=data.servers||[];const sv=serverList;
 const ready=providers.filter(p=>p.enabled&&(p.has_key||String(p.base_url).startsWith('http://127.0.0.1'))).length;
 document.getElementById('summary').innerHTML='<div>服务器<br><b>'+sv.length+'</b> 台</div><div>Token节点<br><b>'+providers.length+'</b> 个</div><div>可用节点<br><b>'+ready+'</b> 个</div><div>已填Key<br><b>'+providers.filter(p=>p.has_key).length+'</b> 个</div>';
-document.getElementById('servers').innerHTML=sv.map(x=>'<div class="mini"><h3>'+esc(x.name)+'</h3><span class="tag">'+esc(x.kind||'服务器')+'</span> <span class="tag ok">'+esc(x.status||'')+'</span><p>'+esc(x.spec||'')+'</p><p><small>额度：'+esc(x.quota||'')+'</small></p>'+(x.ssh?'<p><small>连接：'+esc(x.ssh)+'</small></p>':'')+(x.use?'<p><small style="color:#1a7f37">建议用途：'+esc(x.use)+'</small></p>':'')+(x.rules?'<p><small style="color:#b7791f">规则：'+esc(x.rules)+'</small></p>':'')+'<p><small>'+esc(x.note||'')+'</small></p><div class="btns">'+(x.console?'<a href="'+esc(x.console)+'" target="_blank" rel="noopener">打开控制台</a>':'')+(x.ssh?'<button class="ghost" onclick="copyTxt(this.dataset.t)" data-t="'+esc(x.ssh)+'">复制SSH</button>':'')+'</div></div>').join('');
+renderServers();
 document.getElementById('tokens').innerHTML=providers.map(p=>'<div class="mini"><h3>'+esc(p.name)+'</h3>'+tag(p.health)+' '+(p.has_key?'<span class="tag ok">Key已填</span>':'<span class="tag gray">Key未填</span>')+' <span class="tag '+(p.enabled?'ok':'gray')+'">'+(p.enabled?'已启用':'已停用')+'</span><p><small>额度：'+esc(p.note||'以控制台为准')+'</small></p><p><small>接口：'+esc(p.base_url)+'</small></p><p><small>模型：'+esc((p.models||'').split(',').filter(Boolean).slice(0,3).join('、')||'检测后填充')+'</small></p><div class="btns">'+(p.console?'<a href="'+esc(p.console)+'" target="_blank" rel="noopener">打开控制台</a>':'')+'<button class="ghost" onclick="editProvider('+p.id+')">配置连接/填Key</button><button class="ghost" onclick="checkOne('+p.id+')">检测</button><button class="ghost" onclick="copyTxt(this.dataset.t)" data-t="'+esc(p.base_url)+'">复制接口</button></div></div>').join('');
-document.getElementById('serversJson').value=JSON.stringify(sv,null,2);}
+}
 async function saveServers(){let v;try{v=JSON.parse(document.getElementById('serversJson').value);}catch(e){alert('JSON 不对');return;}
 const {data}=await api('/api/admin/servers',{servers:v});alert(data.ok?'已保存':'保存失败');load();}
 function renderPriority(){const sorted=[...providers].sort((a,b)=>((b.enabled&&b.has_key)-(a.enabled&&a.has_key))||a.priority-b.priority);
