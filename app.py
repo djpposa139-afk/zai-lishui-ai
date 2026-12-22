@@ -241,11 +241,11 @@ PRESETS = [
 SERVERS = [
     {"name":"Render 免费 Web Service（AI网关新家）","kind":"免费服务器","spec":"Python · 512MB内存 · 0.1 CPU · HTTPS","quota":"750免费实例小时/月；15分钟无流量休眠，唤醒约1分钟；免费版无持久盘","status":"运行中（星枢AI中枢所在）","health":"https://zai-lishui-ai.onrender.com/health","traffic":"每月750实例小时；出流量以Render控制台为准","expires":"免费长期；每月750小时用完暂停到下月","usage":"看上方用量图表（每小时/每天/每月真实Token）；实例小时以Render控制台为准","console":"https://dashboard.render.com","ssh":"","note":"电信/Gemini/智谱Key放Render环境变量，重启自动恢复；不存唯一数据","rules":"规则：免费版15分钟无入站流量休眠，下一次请求唤醒约1分钟；每月750免费实例小时，超额免费服务暂停到下月；文件系统临时，重启/重新部署会清空本地SQLite，所以关键Key与管理员/网关钥匙必须放环境变量；禁止小号刷额度。","use":"在溧水AI网关与token后台；适合低频聊天，不适合语音中转。"},
     {"name":"Altare 免费服务器 zai-lishui-backup","kind":"免费服务器","spec":"Ubuntu 24.04 · 4GB内存 · 125% CPU · 15GB硬盘 · 布拉格","quota":"Always Free 免费档，不绑卡；拥挤可能停机，需Discord关联保活","status":"已废弃（2026-12-22决定不迁移）","traffic":"—","expires":"已废弃，不再续","usage":"已废弃不用","console":"https://console.altare.gg/server/bedcfe8d-a829-4398-b6a4-adbb18388f9b/console","ssh":"ssh root@cz-prg01.altare.global -p 25328（密钥登录）","note":"放 token 网关+AI助手；部署走网页控制台","rules":"规则：Always Free不绑卡；容器非完整虚拟机无systemd；免费节点拥挤可能停机，停机需关联Discord重启；禁止公开代理/挖矿/小号刷分/滥用流量；保活随机间隔约每小时检查，挂了自动恢复；不要存Google/Discord登录模拟保活。","use":"放 token 网关+AI助手常驻服务、免费API聚合、后台总览；不适合语音中转（延迟/拥挤停机）。"},
-    {"name":"InstaBox 免费沙盒","kind":"免费服务器","spec":"4核 · 8GiB内存 · 20GiB持久盘","quota":"Free Plan 永不计费，不绑卡；空闲30分钟暂停，单次最长2小时（涨到8小时）","status":"注册中","traffic":"空闲30分钟暂停","expires":"未确认注册","usage":"未确认注册，无用量","console":"https://instabox.sh","ssh":"控制台内查看 SSH 连接（密钥登录）","note":"临时算力/编译/跑重活，不能当正式服务器；数据放持久盘","rules":"规则：Free Plan不绑卡永不计费；空闲30分钟自动暂停，单次最长2小时随使用涨到8小时；暂停数据保留，持久数据必须放持久盘；禁止挖矿/公开代理/滥用/小号多开；保活只能正常使用续时，挂机不用不续命，不要脚本刷活跃。","use":"临时编译、打包APK、跑重活/批处理、测试环境；不适合常驻服务（空闲暂停）。"},
+    {"name":"InstaBox 免费沙盒","kind":"免费服务器","spec":"4核 · 8GiB内存 · 20GiB持久盘","quota":"Free Plan 永不计费，不绑卡；空闲30分钟暂停，单次最长2小时（涨到8小时）","status":"未确认注册（未注册口径，不能当可用）","traffic":"空闲30分钟暂停","expires":"未确认注册","usage":"未确认注册，无用量","console":"https://instabox.sh","ssh":"控制台内查看 SSH 连接（密钥登录）","note":"临时算力/编译/跑重活，不能当正式服务器；数据放持久盘","rules":"规则：Free Plan不绑卡永不计费；空闲30分钟自动暂停，单次最长2小时随使用涨到8小时；暂停数据保留，持久数据必须放持久盘；禁止挖矿/公开代理/滥用/小号多开；保活只能正常使用续时，挂机不用不续命，不要脚本刷活跃。","use":"临时编译、打包APK、跑重活/批处理、测试环境；不适合常驻服务（空闲暂停）。"},
     {"name":"腾讯云上海轻量（主力中转）","kind":"服务器","spec":"2核2G · 4Mbps · 50GB SSD · 上海","quota":"99元/年，2027-12-20到期，300GB/月出站","status":"运行中","health":"https://admin.zailishui.dpdns.org/api/version","traffic":"300GB/月出站，4Mbps","expires":"2027-12-20到期","usage":"出站流量以腾讯云控制台为准（300GB/月）","console":"https://console.cloud.tencent.com/lighthouse","ssh":"腾讯云控制台查看（密钥/密码登录）","note":"在溧水语音/视频中转+信令，turn 直连不走 Cloudflare","rules":"规则：付费99元/年，2027-12-20到期；300GB/月出站超额限速/收费；禁止违规内容/未备案对外网站；turn直连不走Cloudflare代理；保活靠服务自启+健康检查，勿改安全组UDP/TCP中转端口。","use":"在溧水语音/视频主力中转+信令、国内低延迟入口；不适合放大量媒体文件（带宽小）。"},
     {"name":"Supabase zai-lishui","kind":"免费数据库","spec":"Postgres · 新加坡 · Free","quota":"免费档额度以控制台为准","status":"运行中","health":"https://zailishui.cn/","traffic":"免费档额度以控制台为准","expires":"免费长期；长期不活跃可能暂停","usage":"数据库/带宽用量以Supabase控制台为准","console":"https://supabase.com/dashboard/project/bhofbhgapadepqhvcelv","ssh":"","note":"在溧水账号/积分/反馈数据","rules":"规则：Free档有数据库/带宽/存储额度，长期不活跃可能暂停；禁止存违规内容；保活靠App正常访问；密钥只放服务器环境变量，不进App/聊天。","use":"在溧水账号、积分、邀请、反馈等结构化数据；不适合存大文件/媒体。"},
     {"name":"Cloudflare R2 + Worker","kind":"免费存储/边缘","spec":"R2 zai-lishui-media · Worker download/admin","quota":"免费档额度以控制台为准","status":"运行中","health":"https://zailishui.cn/","traffic":"免费档额度以控制台为准","expires":"免费长期","usage":"请求/存储用量以Cloudflare控制台为准","console":"https://dash.cloudflare.com","ssh":"","note":"下载页/APK/媒体/后台接口","rules":"规则：免费档有请求/存储/出站额度，超额报错或收费以控制台为准；禁止公开代理/侵权内容分发；turn域名必须灰云直连不代理；发布只保留最新APK。","use":"下载页、APK更新、图片/视频媒体、后台接口、CDN加速；不适合语音中转（turn直连）。"},
-    {"name":"Hugging Face","kind":"免费空间","spec":"Spaces（待配置）","quota":"免费账号无推理额度，只作展示/兜底","status":"待配置","traffic":"免费Spaces会休眠","expires":"免费长期","usage":"未配置，无用量","console":"https://huggingface.co/settings/tokens","ssh":"","note":"需要时在后台改状态和链接","rules":"规则：免费账号无推理额度；Spaces免费档会休眠，CPU基础版；禁止挖矿/公开代理/违规模型内容；只作展示/兜底，重要服务不要只放这里。","use":"模型展示、演示Space、兜底页面；不适合正式推理/常驻服务（无免费推理额度、会休眠）。"},
+    {"name":"Hugging Face","kind":"免费空间","spec":"Spaces（待配置）","quota":"免费账号无推理额度，只作展示/兜底","status":"待配置（未配置，不能当可用）","traffic":"免费Spaces会休眠","expires":"免费长期","usage":"未配置，无用量","console":"https://huggingface.co/settings/tokens","ssh":"","note":"需要时在后台改状态和链接","rules":"规则：免费账号无推理额度；Spaces免费档会休眠，CPU基础版；禁止挖矿/公开代理/违规模型内容；只作展示/兜底，重要服务不要只放这里。","use":"模型展示、演示Space、兜底页面；不适合正式推理/常驻服务（无免费推理额度、会休眠）。"},
     {"name":"Faable 免费备用（候选·未注册）","kind":"免费服务器·候选","spec":"欧洲 · 0.6 vCPU · 512MB · 10GB出流量/月","quota":"官方称不绑卡；30分钟无访问休眠、几秒唤醒（待实测）","status":"未注册，未薅到，不能当已拥有","traffic":"10GB出流量/月","expires":"未注册；免费档以官网为准","usage":"未注册，无用量","console":"https://faable.com","health":"","ssh":"","note":"下一步：Google登录注册（弹卡/实名立刻停），部署一份备用网关实测国内速度与稳定性","rules":"新平台长期稳定性未验证；只作备用双活，不放唯一数据；注册不绑卡不实名。","use":"星枢网关备用双活，Render挂了切换。"},
     {"name":"GitHub（代码+Actions构建）","kind":"免费代码/构建","spec":"仓库 djpposa139-afk/zai-lishui-ai 等 · Actions","quota":"私有仓2000分钟/月免费构建","status":"运行中","traffic":"私有仓2000分钟/月构建","expires":"免费长期；分钟每月重置","usage":"Actions分钟以GitHub Settings→Billing为准","console":"https://github.com/djpposa139-afk","health":"","ssh":"","note":"网关代码、iOS原生构建都在这里；推代码后Render手动部署","rules":"Key绝不进仓库；免费分钟省着用。","use":"代码托管、iOS打包、网关部署源。"},
 ]
@@ -280,6 +280,12 @@ def servers_overview():
                             if d.get(k) and not hit[0].get(k): hit[0][k]=d[k]
                         if "Altare" in str(hit[0].get("name","")) and "运行中" in str(hit[0].get("status","")):
                             hit[0]["status"]="已废弃（2026-12-22决定不迁移）"
+                        # 旧清单里的含糊状态纠正为如实口径（灰色置底，不冒充可用）；
+                        # 只纠正旧的精确文案，日后真注册/真配置后改成运行中不受影响。
+                        if "InstaBox" in str(hit[0].get("name","")) and str(hit[0].get("status","")).strip()=="注册中":
+                            hit[0]["status"]="未确认注册（未注册口径，不能当可用）"
+                        if "Hugging Face" in str(hit[0].get("name","")) and str(hit[0].get("status","")).strip()=="待配置":
+                            hit[0]["status"]="待配置（未配置，不能当可用）"
                     else:
                         v.append(dict(d))
                 return v
@@ -440,6 +446,14 @@ def set_setting(k, v):
 
 def admin_username():
     return get_setting("admin_user") or "admin"
+
+def env_admin_user():
+    return (os.environ.get("ADMIN_USERNAME") or os.environ.get("ADMIN_USER") or "").strip()
+
+def admin_env_persisted():
+    # 只报 ADMIN_PASSWORD 环境变量有没有（布尔），绝不报值。
+    # Render 免费版文件系统临时：密码只存 SQLite 时重新部署就丢、后台被重置。
+    return bool(os.environ.get("ADMIN_PASSWORD"))
 
 def valid_username(u):
     return 2 <= len(u) <= 32 and not any(c.isspace() for c in u)
@@ -987,7 +1001,9 @@ class Handler(BaseHTTPRequestHandler):
                         if r["api_key_enc"] or is_local_nokey(r))
             conn.close()
             self.send_json({"ok": True, "providers": total, "ready": ready,
-                            "admin_set": bool(get_setting("admin_pw")), "tts": tts_available(), "tts_voice": TTS_VOICE, "tts_voices": TTS_VOICES})
+                            "admin_set": bool(get_setting("admin_pw")),
+                            "admin_env_persisted": admin_env_persisted(),
+                            "tts": tts_available(), "tts_voice": TTS_VOICE, "tts_voices": TTS_VOICES})
         elif path == "/v1/models":
             if not self.gateway_ok():
                 return self.send_json({"error": {"message": "网关 Key 不对", "type": "auth"}}, 401)
@@ -1025,8 +1041,12 @@ class Handler(BaseHTTPRequestHandler):
                             "gateway_key_required": bool(os.environ.get("GATEWAY_API_KEY") or get_setting("gateway_key"))})
         elif path == "/api/admin/state":
             if not self.authed():
+                # setup_locked_to_env_user 只报布尔、绝不报已配置账号本身，
+                # 否则任何人照着填就能首次设置接管后台。
                 return self.send_json({"ok": False, "need_login": True,
-                                       "need_setup": not get_setting("admin_pw")}, 401)
+                                       "need_setup": not get_setting("admin_pw"),
+                                       "admin_env_persisted": admin_env_persisted(),
+                                       "setup_locked_to_env_user": bool(env_admin_user()) and not admin_env_persisted()}, 401)
             conn = db()
             rows = [dict(r) for r in conn.execute("SELECT * FROM providers ORDER BY priority")]
             for r in rows:
@@ -1092,6 +1112,7 @@ class Handler(BaseHTTPRequestHandler):
                             "daily_limit": int(get_setting("daily_limit", "50") or 50),
                             "sensitive_words": get_setting("sensitive_words"),
                             "brand": BRAND,
+                            "admin_env_persisted": admin_env_persisted(),
                             "admin_user": admin_username(),
                             "user_stats": [dict(u) for u in ustats], "servers": servers_overview(),
                             "token_usage": token_usage, "daily_usage": daily_usage,
@@ -1118,6 +1139,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": False, "error": "账号要 2–32 位、不能有空格"}, 400)
             if len(pw) < 6:
                 return self.send_json({"ok": False, "error": "密码至少 6 位"}, 400)
+            # 防接管：已配置 ADMIN_USERNAME 但 ADMIN_PASSWORD 为空时（密码曾只存
+            # 临时 SQLite、重新部署丢失），首次设置必须填与已配置账号一致的账号，
+            # 只有本人凭保存的账号才能恢复；不一致直接拒绝，不透露正确账号。
+            env_user = env_admin_user()
+            if env_user and not admin_env_persisted() and \
+                    not hmac.compare_digest(user.lower(), env_user.lower()):
+                return self.send_json({"ok": False, "error": "账号与已配置的管理员账号不一致，不能首次设置。请用你保存的管理员账号和原密码重新设置。"}, 403)
             set_setting("admin_user", user)
             set_setting("admin_pw", hash_pw(pw))
             return self.login_ok()
@@ -2140,10 +2168,11 @@ div[style*="overflow-x:auto"]{touch-action:pan-x pan-y;-webkit-overflow-scrollin
 <header><div class="brand"><svg class="gwlogo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="星枢 AI 中枢 logo"><defs><linearGradient id="gwg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0071e3"/><stop offset="1" stop-color="#00c7be"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#gwg)"/><circle cx="31" cy="33" r="13" fill="none" stroke="#fff" stroke-width="5.5"/><circle cx="31" cy="33" r="4.5" fill="#fff"/><circle cx="47" cy="16" r="4" fill="#fff"/></svg><div><h1>星枢 AI 中枢</h1><small style="display:block;margin-top:2px;font-size:14px;color:#6e6e73;letter-spacing:.14em">XINGSHU AI HUB · TOKEN 网关管理后台</small></div></div><span id="hint"><a href="/">网页聊天</a> · <small>统一入口 /v1/chat/completions · 模型 auto 自动选节点</small></span></header>
 <main>
 <div id="login" class="card hidden"><svg class="loginlogo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="星枢 AI 中枢 logo"><defs><linearGradient id="gwg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0071e3"/><stop offset="1" stop-color="#00c7be"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#gwg2)"/><circle cx="31" cy="33" r="13" fill="none" stroke="#fff" stroke-width="5.5"/><circle cx="31" cy="33" r="4.5" fill="#fff"/><circle cx="47" cy="16" r="4" fill="#fff"/></svg><div style="text-align:center;font-size:30px;font-weight:700;letter-spacing:.02em">星枢 AI 中枢</div><div style="text-align:center;font-size:14px;color:#6e6e73;letter-spacing:.22em;margin:4px 0 14px">XINGSHU AI HUB</div><h2 id="loginTitle" style="text-align:center;margin:0 0 18px;font-size:21px;font-weight:600">账号密码登录</h2>
+<div id="setupWarn" class="hidden" style="background:#fff4e5;border:2px solid #e8590c;border-radius:14px;padding:16px;margin:0 0 18px;font-size:20px;line-height:1.6;color:#7a2e0e;font-weight:600"></div>
 <label>账号</label><input id="user" autocomplete="username" placeholder="请输入管理员账号">
 <label>密码</label><input id="pw" type="password" autocomplete="current-password" placeholder="请输入密码" onkeydown="if(event.key==='Enter')login()">
 <button onclick="login()">登录进入后台</button><p id="loginErr" style="color:#e64340"></p></div>
-<div id="panel" class="hidden"><nav class="quicknav"><a href="#srvCard">服务器总控</a><a href="#tokenCard">Token入口</a><a href="#usageCard">用量图表</a></nav>
+<div id="panel" class="hidden"><div id="envWarn" class="card hidden" style="background:#fff4e5;border:2px solid #e8590c;color:#7a2e0e"><h2 style="margin:0 0 8px;font-size:26px">⚠️ 管理员密码还没持久化，下次重新部署会丢</h2><p style="margin:0;font-size:20px;line-height:1.7">现在密码只存在临时库里，Render 重新部署或重启后就会消失、后台被重置。请把<b>同一个密码</b>填进 Render 环境变量 <b>ADMIN_PASSWORD</b>（账号填 <b>ADMIN_USERNAME</b>），保存后重新部署；填好后这条警告会自动消失。</p></div><nav class="quicknav"><a href="#srvCard">服务器总控</a><a href="#tokenCard">Token入口</a><a href="#usageCard">用量图表</a></nav>
 <div class="card" id="tokenCard"><h2 style="margin-top:0;font-size:28px">Token 入口 · 直接配节点</h2>
 <p style="font-size:20px">第一步点平台，第二步粘贴 Key，第三步点保存。保存后自动启用并检测，Key 加密存服务器、不显示明文。</p>
 <div class="btns" id="quickBtns"></div>
@@ -2191,7 +2220,7 @@ div[style*="overflow-x:auto"]{touch-action:pan-x pan-y;-webkit-overflow-scrollin
 <p id="quotaTotal" style="font-size:20px;font-weight:600"></p></div>
 
 <div class="card" id="srvCard"><h2 style="margin-top:0;font-size:28px">服务器总控</h2>
-<small style="font-size:18px">全部免费服务器都在这一页调取：点「检测/唤醒」看真活没活、点「打开控制台」直达各平台控制权（Google 登录托管）、复制 SSH 连接。重启/重新部署在各平台控制台里操作，本页不假装能远程重启。Key 不显示明文，SSH 只显示主机端口。不可用（已废弃/未注册/检测失败）的服务器自动变灰并排到最底部；检测/唤醒成功后自动恢复彩色、回到原位。</small>
+<small style="font-size:18px">全部免费服务器都在这一页调取：点「检测/唤醒」看真活没活、点「打开控制台」直达各平台控制权（Google 登录托管）、复制 SSH 连接。重启/重新部署在各平台控制台里操作，本页不假装能远程重启。Key 不显示明文，SSH 只显示主机端口。不可用（已废弃/未注册/未确认注册/待配置/检测失败）的服务器自动变灰并排到最底部；检测/唤醒成功后自动恢复彩色、回到原位。正式可用只算「运行中」的台数。</small>
 <div class="sum" id="summary" style="margin-top:14px"></div>
 <p><button style="font-size:20px" onclick="checkAllServers()">全部检测 / 唤醒</button>
 <button class="ghost" style="font-size:20px" onclick="editServer(-1)">新增服务器</button>
@@ -2283,9 +2312,15 @@ return {status:r.status,data:await r.json().catch(()=>({}))};}
 async function load(){const {status,data}=await api('/api/admin/state');
 if(status===401){document.getElementById('login').classList.remove('hidden');
 document.getElementById('loginTitle').textContent=data.need_setup?'首次设置账号密码':'账号密码登录';
-window.needSetup=data.need_setup;return;}
+window.needSetup=data.need_setup;
+const sw=document.getElementById('setupWarn');
+if(data.need_setup&&data.setup_locked_to_env_user){sw.textContent='⚠️ 管理员密码已丢失（只存在临时库，重新部署后没了）。请用你保存的管理员账号和原密码重新设置；账号必须和已配置的管理员账号一致，填错会被拒绝，别人填不对就接管不了。';sw.classList.remove('hidden');}
+else if(data.need_setup){sw.textContent='⚠️ 警告：还没有配置管理员账号密码，现在任何人打开这个页面都能首次设置、接管后台！请立刻设置账号密码，并把同样的账号密码填进 Render 环境变量 ADMIN_USERNAME 和 ADMIN_PASSWORD，不然重新部署后还会丢、还会被人抢先设置。';sw.classList.remove('hidden');}
+else sw.classList.add('hidden');
+return;}
 document.getElementById('login').classList.add('hidden');
 document.getElementById('panel').classList.remove('hidden');
+document.getElementById('envWarn').classList.toggle('hidden',data.admin_env_persisted!==false);
 providers=data.providers;document.getElementById('curUser').textContent=data.admin_user||'';document.getElementById('newUser').value=data.admin_user||'';render(data);}
 async function login(){const username=document.getElementById('user').value.trim();
 const pw=document.getElementById('pw').value;
@@ -2317,10 +2352,11 @@ const paths=k.includes('数据库')?'<ellipse cx="12" cy="5" rx="7" ry="3"/><pat
 :'<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>';
 return '<svg viewBox="0 0 24 24">'+paths+'</svg>';}
 function toggleSrv(i){srvExpanded[i]=!srvExpanded[i];renderServers();}
-// 不可用=灰色置底：已废弃/未注册/停用等硬状态恒置底；有健康地址且检测失败的临时不可用也灰色置底，
-// 之后检测/唤醒成功（probe ok）自动恢复彩色并回到原位（排序只影响显示，原始下标不变，编辑/检测仍对准本台）。
+// 不可用=灰色置底：已废弃/未注册/未确认注册/注册中/待配置/停用等硬状态恒置底（没真拿到/没配好不冒充可用）；
+// 有健康地址且检测失败的临时不可用也灰色置底，之后检测/唤醒成功（probe ok）自动恢复彩色并回到原位
+// （排序只影响显示，原始下标不变，编辑/检测仍对准本台）。正式可用只算状态含「运行中」且不灰的。
 function srvDown(x,i){const st=String(x.status||'');
-if(/废弃|未注册|停用|已停|失效/.test(st))return true;
+if(/废弃|未注册|未确认|注册中|待配置|未配置|停用|已停|失效/.test(st))return true;
 const r=serverProbe[i];
 if(x.health&&r&&!r.checking&&r.ok===false)return true;
 return false;}
@@ -2371,7 +2407,8 @@ document.getElementById('srvEditor').style.display='none';await persistServers()
 async function delServer(i){if(!confirm('删除「'+serverList[i].name+'」？'))return;serverList.splice(i,1);serverProbe={};await persistServers();}
 function renderOverview(data){serverList=data.servers||[];const sv=serverList;
 const ready=providers.filter(p=>p.enabled&&(p.has_key||String(p.base_url).startsWith('http://127.0.0.1'))).length;
-document.getElementById('summary').innerHTML='<div>服务器<br><b>'+sv.length+'</b> 台</div><div>Token节点<br><b>'+providers.length+'</b> 个</div><div>可用节点<br><b>'+ready+'</b> 个</div><div>已填Key<br><b>'+providers.filter(p=>p.has_key).length+'</b> 个</div>';
+const srvReady=sv.filter((x,i)=>String(x.status||'').includes('运行中')&&!srvDown(x,i)).length;
+document.getElementById('summary').innerHTML='<div>服务器共<br><b>'+sv.length+'</b> 台</div><div>正式可用（运行中）<br><b>'+srvReady+'</b> 台</div><div>不可用/未确认（灰色置底）<br><b>'+(sv.length-srvReady)+'</b> 台</div><div>Token节点<br><b>'+providers.length+'</b> 个</div><div>可用节点<br><b>'+ready+'</b> 个</div><div>已填Key<br><b>'+providers.filter(p=>p.has_key).length+'</b> 个</div>';
 renderServers();
 document.getElementById('tokens').innerHTML=providers.map(p=>'<div class="mini"><h3>'+esc(p.name)+'</h3>'+tag(p.health)+' '+(p.has_key?'<span class="tag ok">Key已填</span>':'<span class="tag gray">Key未填</span>')+' <span class="tag '+(p.enabled?'ok':'gray')+'">'+(p.enabled?'已启用':'已停用')+'</span><p><small>额度：'+esc(p.note||'以控制台为准')+'</small></p><p><small>接口：'+esc(p.base_url)+'</small></p><p><small>模型：'+esc((p.models||'').split(',').filter(Boolean).slice(0,3).join('、')||'检测后填充')+'</small></p><div class="btns">'+(p.console?'<a href="'+esc(p.console)+'" target="_blank" rel="noopener">打开控制台</a>':'')+'<button class="ghost" onclick="editProvider('+p.id+')">配置连接/填Key</button><button class="ghost" onclick="checkOne('+p.id+')">检测</button><button class="ghost" onclick="copyTxt(this.dataset.t)" data-t="'+esc(p.base_url)+'">复制接口</button></div></div>').join('');
 }
