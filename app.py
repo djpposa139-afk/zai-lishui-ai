@@ -2107,6 +2107,9 @@ small{color:#6e6e73}.row{display:flex;gap:12px;flex-wrap:wrap}.row>div{flex:1;mi
 #login{max-width:440px;margin:76px auto;background:rgba(255,255,255,.84);border:1px solid rgba(255,255,255,.85);box-shadow:0 24px 70px rgba(0,60,140,.20),0 2px 10px rgba(0,60,140,.08);backdrop-filter:saturate(180%) blur(24px);-webkit-backdrop-filter:saturate(180%) blur(24px)}.hidden{display:none}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
 .mini{border:0;border-radius:14px;padding:16px;background:#f5f5f7}
+.mini.srvDown{opacity:.55;filter:grayscale(1)}
+.mini.srvDown .srvIcon{background:linear-gradient(135deg,#8e8e93,#c7c7cc)}
+.mini.srvDown .consoleBtn,.mini.srvDown .btns a{background:#8e8e93}
 .mini h3{margin:0 0 6px;font-size:17px}.mini p{margin:4px 0}
 .srvIcon{width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#0071e3,#00c7be);display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer}.srvIcon svg{width:28px;height:28px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.srvHead{display:flex;gap:12px;align-items:center}.srvHead h3{margin:0}.consoleBtn{display:inline-block;background:#0071e3;color:#fff!important;padding:10px 18px;border-radius:999px;font-size:18px;font-weight:600;text-decoration:none}.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .btns button,.btns a{font-size:14px;padding:7px 14px}
@@ -2184,7 +2187,7 @@ small{color:#6e6e73}.row{display:flex;gap:12px;flex-wrap:wrap}.row>div{flex:1;mi
 <p id="quotaTotal" style="font-size:20px;font-weight:600"></p></div>
 
 <div class="card"><h2 style="margin-top:0;font-size:28px">服务器总控</h2>
-<small style="font-size:18px">全部免费服务器都在这一页调取：点「检测/唤醒」看真活没活、点「打开控制台」直达各平台控制权（Google 登录托管）、复制 SSH 连接。重启/重新部署在各平台控制台里操作，本页不假装能远程重启。Key 不显示明文，SSH 只显示主机端口。</small>
+<small style="font-size:18px">全部免费服务器都在这一页调取：点「检测/唤醒」看真活没活、点「打开控制台」直达各平台控制权（Google 登录托管）、复制 SSH 连接。重启/重新部署在各平台控制台里操作，本页不假装能远程重启。Key 不显示明文，SSH 只显示主机端口。不可用（已废弃/未注册/检测失败）的服务器自动变灰并排到最底部；检测/唤醒成功后自动恢复彩色、回到原位。</small>
 <div class="sum" id="summary" style="margin-top:14px"></div>
 <p><button style="font-size:20px" onclick="checkAllServers()">全部检测 / 唤醒</button>
 <button class="ghost" style="font-size:20px" onclick="editServer(-1)">新增服务器</button>
@@ -2310,8 +2313,16 @@ const paths=k.includes('数据库')?'<ellipse cx="12" cy="5" rx="7" ry="3"/><pat
 :'<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>';
 return '<svg viewBox="0 0 24 24">'+paths+'</svg>';}
 function toggleSrv(i){srvExpanded[i]=!srvExpanded[i];renderServers();}
-function renderServers(){document.getElementById('servers').innerHTML=serverList.map((x,i)=>{const open=!!srvExpanded[i];
-return '<div class="mini"><div class="srvHead"><div class="srvIcon" title="点开看规则" onclick="toggleSrv('+i+')">'+srvIconSvg(x.kind)+'</div><div><h3>'+esc(x.name)+'</h3><span class="tag">'+esc(x.kind||'服务器')+'</span> <span class="tag ok">'+esc(x.status||'')+'</span> '+probeTag(i)+'</div></div>'
+// 不可用=灰色置底：已废弃/未注册/停用等硬状态恒置底；有健康地址且检测失败的临时不可用也灰色置底，
+// 之后检测/唤醒成功（probe ok）自动恢复彩色并回到原位（排序只影响显示，原始下标不变，编辑/检测仍对准本台）。
+function srvDown(x,i){const st=String(x.status||'');
+if(/废弃|未注册|停用|已停|失效/.test(st))return true;
+const r=serverProbe[i];
+if(x.health&&r&&!r.checking&&r.ok===false)return true;
+return false;}
+function renderServers(){const order=serverList.map((x,i)=>i).sort((a,b)=>(srvDown(serverList[a],a)-srvDown(serverList[b],b))||(a-b));
+document.getElementById('servers').innerHTML=order.map(i=>{const x=serverList[i];const open=!!srvExpanded[i];const down=srvDown(x,i);
+return '<div class="mini'+(down?' srvDown':'')+'"><div class="srvHead"><div class="srvIcon" title="点开看规则" onclick="toggleSrv('+i+')">'+srvIconSvg(x.kind)+'</div><div><h3>'+esc(x.name)+'</h3><span class="tag">'+esc(x.kind||'服务器')+'</span> <span class="tag '+(down?'gray':'ok')+'">'+esc(x.status||'')+'</span> '+probeTag(i)+'</div></div>'
 +'<div class="btns">'+(x.console?'<a class="consoleBtn" href="'+esc(x.console)+'" target="_blank" rel="noopener">打开服务端控制台</a>':'')
 +(x.health?'<button onclick="checkServer('+i+')">检测/唤醒</button>':'')
 +'<button class="ghost" onclick="toggleSrv('+i+')">'+(open?'收起规则':'展开规则')+'</button>'
