@@ -108,7 +108,7 @@ def _is_casual(messages):
            and not str(m.get("content") or "").startswith("（本地记忆备注")]
     if not users: return False
     q=users[-1]
-    if not q or len(q)>48: return False
+    if not q or len(q)>80: return False
     # 最近两句里有找工作/吃喝/地点意图（含追问“都行”“电话呢”）就不算闲聊
     recent=" ".join(users[-2:])
     if _JOB_RE.search(recent) or _PLACE_RE.search(recent): return False
@@ -1365,7 +1365,7 @@ class Handler(BaseHTTPRequestHandler):
         injected = injected if casual else injected[-9:]
         try: _mt=max(64,min(int(payload.get("max_tokens") or 300),400))
         except Exception: _mt=300
-        if casual: _mt=min(_mt,200)
+        if casual: _mt=min(_mt,160)
         def make_body(p, upstream_model):
             body = dict(payload)
             body["model"] = upstream_model
@@ -1412,8 +1412,8 @@ class Handler(BaseHTTPRequestHandler):
             racers = cands[:3]
             winner, race_errors = _race_stream(
                 racers, make_body,
-                hedge_delays=[0, 0.7, 1.5] if casual else [0, 1.2, 2.5],
-                deadline_s=20 if casual else 35)
+                hedge_delays=[0, 0.3, 0.8] if casual else [0, 0.5, 1.2],
+                deadline_s=15 if casual else 25)
             errors.extend(race_errors)
             if winner:
                 p, upstream_model, resp, prefix, t0 = winner
