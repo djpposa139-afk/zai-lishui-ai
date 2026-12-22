@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: zai-lishui-api
+    runtime: python
+    plan: free
+    buildCommand: "pip install edge-tts || true"
+    startCommand: "./start.sh"
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: GATEWAY_SECRET
+        generateValue: true
+      - key: GATEWAY_API_KEY
+        generateValue: true
+      - key: TELECOM_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ZHIPU_API_KEY
+        sync: false

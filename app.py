@@ -239,15 +239,25 @@ PRESETS = [
 # 薅到的免费服务器总览（后台显示；可在后台改 JSON 覆盖，存 settings.servers_json）
 # ssh 只写主机/端口/登录方式，不写密钥/密码
 SERVERS = [
-    {"name":"Render 免费 Web Service（AI网关新家）","kind":"免费服务器","spec":"Python · 512MB内存 · 0.1 CPU · HTTPS","quota":"750免费实例小时/月；15分钟无流量休眠，唤醒约1分钟；免费版无持久盘","status":"运行中（星枢AI中枢所在）","health":"https://zai-lishui-ai.onrender.com/health","traffic":"每月750实例小时；出流量以Render控制台为准","expires":"免费长期；每月750小时用完暂停到下月","usage":"看上方用量图表（每小时/每天/每月真实Token）；实例小时以Render控制台为准","console":"https://dashboard.render.com","ssh":"","note":"电信/Gemini/智谱Key放Render环境变量，重启自动恢复；不存唯一数据","rules":"规则：免费版15分钟无入站流量休眠，下一次请求唤醒约1分钟；每月750免费实例小时，超额免费服务暂停到下月；文件系统临时，重启/重新部署会清空本地SQLite，所以关键Key与管理员/网关钥匙必须放环境变量；禁止小号刷额度。","use":"在溧水AI网关与token后台；适合低频聊天，不适合语音中转。"},
-    {"name":"Altare 免费服务器 zai-lishui-backup","kind":"免费服务器","spec":"Ubuntu 24.04 · 4GB内存 · 125% CPU · 15GB硬盘 · 布拉格","quota":"Always Free 免费档，不绑卡；拥挤可能停机，需Discord关联保活","status":"已废弃（2026-12-22决定不迁移）","traffic":"—","expires":"已废弃，不再续","usage":"已废弃不用","console":"https://console.altare.gg/server/bedcfe8d-a829-4398-b6a4-adbb18388f9b/console","ssh":"ssh root@cz-prg01.altare.global -p 25328（密钥登录）","note":"放 token 网关+AI助手；部署走网页控制台","rules":"规则：Always Free不绑卡；容器非完整虚拟机无systemd；免费节点拥挤可能停机，停机需关联Discord重启；禁止公开代理/挖矿/小号刷分/滥用流量；保活随机间隔约每小时检查，挂了自动恢复；不要存Google/Discord登录模拟保活。","use":"放 token 网关+AI助手常驻服务、免费API聚合、后台总览；不适合语音中转（延迟/拥挤停机）。"},
-    {"name":"InstaBox 免费沙盒","kind":"免费服务器","spec":"4核 · 8GiB内存 · 20GiB持久盘","quota":"Free Plan 永不计费，不绑卡；空闲30分钟暂停，单次最长2小时（涨到8小时）","status":"未确认注册（未注册口径，不能当可用）","traffic":"空闲30分钟暂停","expires":"未确认注册","usage":"未确认注册，无用量","console":"https://instabox.sh","ssh":"控制台内查看 SSH 连接（密钥登录）","note":"临时算力/编译/跑重活，不能当正式服务器；数据放持久盘","rules":"规则：Free Plan不绑卡永不计费；空闲30分钟自动暂停，单次最长2小时随使用涨到8小时；暂停数据保留，持久数据必须放持久盘；禁止挖矿/公开代理/滥用/小号多开；保活只能正常使用续时，挂机不用不续命，不要脚本刷活跃。","use":"临时编译、打包APK、跑重活/批处理、测试环境；不适合常驻服务（空闲暂停）。"},
+    {"name":"Render 免费 Web Service（AI网关新家）","kind":"免费服务器","spec":"Python · 512MB内存 · 0.1 CPU · HTTPS","quota":"750免费实例小时/月（全workspace共用）；出流量5GB/月；15分钟无流量休眠，唤醒约1分钟；免费版无持久盘","status":"运行中（星枢AI中枢所在）","health":"https://zai-lishui-ai.onrender.com/health","traffic":"出流量5GB/月（全workspace共用，超额无卡当月暂停）；750实例小时/月共用","expires":"免费长期；每月750小时用完暂停到下月","usage":"看上方用量图表（每小时/每天/每月真实Token）；实例小时以Render控制台为准","console":"https://dashboard.render.com","ssh":"","note":"电信/Gemini/智谱Key放Render环境变量，重启自动恢复；不存唯一数据","rules":"规则：免费版15分钟无入站流量休眠，下一次请求唤醒约1分钟；每月750免费实例小时，超额免费服务暂停到下月；文件系统临时，重启/重新部署会清空本地SQLite，所以关键Key与管理员/网关钥匙必须放环境变量；禁止小号刷额度。","use":"在溧水AI网关与token后台；适合低频聊天，不适合语音中转。"},
+    {"name":"Altare 免费服务器 zai-lishui-backup","kind":"免费服务器","spec":"Ubuntu 24.04 · 4GB内存 · 125% CPU · 15GB硬盘 · 布拉格","quota":"Always Free 免费档，不绑卡；拥挤可能停机，需Discord关联保活","status":"已废弃（2026-12-22决定不迁移）","health":"","traffic":"—","expires":"已废弃，不再续","usage":"已废弃不用","console":"https://console.altare.gg/server/bedcfe8d-a829-4398-b6a4-adbb18388f9b/console","ssh":"ssh root@cz-prg01.altare.global -p 25328（密钥登录）","note":"放 token 网关+AI助手；部署走网页控制台","rules":"规则：Always Free不绑卡；容器非完整虚拟机无systemd；免费节点拥挤可能停机，停机需关联Discord重启；禁止公开代理/挖矿/小号刷分/滥用流量；保活随机间隔约每小时检查，挂了自动恢复；不要存Google/Discord登录模拟保活。","use":"放 token 网关+AI助手常驻服务、免费API聚合、后台总览；不适合语音中转（延迟/拥挤停机）。"},
+    {"name":"InstaBox 免费沙盒","kind":"免费服务器","spec":"4核 · 8GiB内存 · 20GiB持久盘","quota":"Free Plan 永不计费，不绑卡；空闲30分钟暂停，单次最长2小时（涨到8小时）","status":"未确认注册（未注册口径，不能当可用）","health":"","traffic":"空闲30分钟暂停","expires":"未确认注册","usage":"未确认注册，无用量","console":"https://instabox.sh","ssh":"控制台内查看 SSH 连接（密钥登录）","note":"临时算力/编译/跑重活，不能当正式服务器；数据放持久盘","rules":"规则：Free Plan不绑卡永不计费；空闲30分钟自动暂停，单次最长2小时随使用涨到8小时；暂停数据保留，持久数据必须放持久盘；禁止挖矿/公开代理/滥用/小号多开；保活只能正常使用续时，挂机不用不续命，不要脚本刷活跃。","use":"临时编译、打包APK、跑重活/批处理、测试环境；不适合常驻服务（空闲暂停）。"},
     {"name":"腾讯云上海轻量（主力中转）","kind":"服务器","spec":"2核2G · 4Mbps · 50GB SSD · 上海","quota":"99元/年，2027-12-20到期，300GB/月出站","status":"运行中","health":"https://admin.zailishui.dpdns.org/api/version","traffic":"300GB/月出站，4Mbps","expires":"2027-12-20到期","usage":"出站流量以腾讯云控制台为准（300GB/月）","console":"https://console.cloud.tencent.com/lighthouse","ssh":"腾讯云控制台查看（密钥/密码登录）","note":"在溧水语音/视频中转+信令，turn 直连不走 Cloudflare","rules":"规则：付费99元/年，2027-12-20到期；300GB/月出站超额限速/收费；禁止违规内容/未备案对外网站；turn直连不走Cloudflare代理；保活靠服务自启+健康检查，勿改安全组UDP/TCP中转端口。","use":"在溧水语音/视频主力中转+信令、国内低延迟入口；不适合放大量媒体文件（带宽小）。"},
     {"name":"Supabase zai-lishui","kind":"免费数据库","spec":"Postgres · 新加坡 · Free","quota":"免费档额度以控制台为准","status":"运行中","health":"https://zailishui.cn/","traffic":"免费档额度以控制台为准","expires":"免费长期；长期不活跃可能暂停","usage":"数据库/带宽用量以Supabase控制台为准","console":"https://supabase.com/dashboard/project/bhofbhgapadepqhvcelv","ssh":"","note":"在溧水账号/积分/反馈数据","rules":"规则：Free档有数据库/带宽/存储额度，长期不活跃可能暂停；禁止存违规内容；保活靠App正常访问；密钥只放服务器环境变量，不进App/聊天。","use":"在溧水账号、积分、邀请、反馈等结构化数据；不适合存大文件/媒体。"},
     {"name":"Cloudflare R2 + Worker","kind":"免费存储/边缘","spec":"R2 zai-lishui-media · Worker download/admin","quota":"免费档额度以控制台为准","status":"运行中","health":"https://zailishui.cn/","traffic":"免费档额度以控制台为准","expires":"免费长期","usage":"请求/存储用量以Cloudflare控制台为准","console":"https://dash.cloudflare.com","ssh":"","note":"下载页/APK/媒体/后台接口","rules":"规则：免费档有请求/存储/出站额度，超额报错或收费以控制台为准；禁止公开代理/侵权内容分发；turn域名必须灰云直连不代理；发布只保留最新APK。","use":"下载页、APK更新、图片/视频媒体、后台接口、CDN加速；不适合语音中转（turn直连）。"},
-    {"name":"Hugging Face","kind":"免费空间","spec":"Spaces（待配置）","quota":"免费账号无推理额度，只作展示/兜底","status":"待配置（未配置，不能当可用）","traffic":"免费Spaces会休眠","expires":"免费长期","usage":"未配置，无用量","console":"https://huggingface.co/settings/tokens","ssh":"","note":"需要时在后台改状态和链接","rules":"规则：免费账号无推理额度；Spaces免费档会休眠，CPU基础版；禁止挖矿/公开代理/违规模型内容；只作展示/兜底，重要服务不要只放这里。","use":"模型展示、演示Space、兜底页面；不适合正式推理/常驻服务（无免费推理额度、会休眠）。"},
-    {"name":"Faable 免费备用（候选·未注册）","kind":"免费服务器·候选","spec":"欧洲 · 0.6 vCPU · 512MB · 10GB出流量/月","quota":"官方称不绑卡；30分钟无访问休眠、几秒唤醒（待实测）","status":"未注册，未薅到，不能当已拥有","traffic":"10GB出流量/月","expires":"未注册；免费档以官网为准","usage":"未注册，无用量","console":"https://faable.com","health":"","ssh":"","note":"下一步：Google登录注册（弹卡/实名立刻停），部署一份备用网关实测国内速度与稳定性","rules":"新平台长期稳定性未验证；只作备用双活，不放唯一数据；注册不绑卡不实名。","use":"星枢网关备用双活，Render挂了切换。"},
-    {"name":"GitHub（代码+Actions构建）","kind":"免费代码/构建","spec":"仓库 djpposa139-afk/zai-lishui-ai 等 · Actions","quota":"私有仓2000分钟/月免费构建","status":"运行中","traffic":"私有仓2000分钟/月构建","expires":"免费长期；分钟每月重置","usage":"Actions分钟以GitHub Settings→Billing为准","console":"https://github.com/djpposa139-afk","health":"","ssh":"","note":"网关代码、iOS原生构建都在这里；推代码后Render手动部署","rules":"Key绝不进仓库；免费分钟省着用。","use":"代码托管、iOS打包、网关部署源。"},
+    {"name":"Hugging Face","kind":"免费空间·候选","spec":"Spaces静态免费；CPU Basic 2核16GB但创建计算Space需PRO付费","quota":"免费账号只能静态Space+最多2个ZeroGPU Gradio；Docker/Gradio计算需PRO $9/月","status":"待配置（未配置，不能当可用）","health":"","traffic":"免费Spaces会休眠","expires":"免费长期","usage":"未配置，无用量","console":"https://huggingface.co/settings/tokens","ssh":"","note":"需要时在后台改状态和链接","rules":"规则：免费账号只能静态Space和ZeroGPU Gradio，计算Space要付费PRO，不绑卡不硬闯；禁止挖矿/公开代理/违规模型内容；只作展示/兜底。","use":"模型展示、演示Space、兜底页面；不适合正式推理/常驻服务（无免费推理额度、会休眠）。"},
+    {"name":"Faable 免费备用（候选·未注册）","kind":"免费服务器·候选","spec":"欧洲 · 0.6 vCPU · 512MB · 10GB出流量/月","quota":"官方称不绑卡；30分钟无访问休眠、几秒唤醒（待实测）","status":"未注册（不支持中国地区，已放弃）","traffic":"10GB出流量/月","expires":"未注册；免费档以官网为准","usage":"未注册，无用量","console":"https://faable.com","health":"","ssh":"","note":"已确认不支持中国地区/卡手机号，不再硬闯；除非规则变化，不注册","rules":"新平台长期稳定性未验证；只作备用双活，不放唯一数据；注册不绑卡不实名。","use":"星枢网关备用双活，Render挂了切换。"},
+    {"name":"GitHub（代码+Actions构建）","kind":"免费代码/构建","spec":"仓库 djpposa139-afk/zai-lishui-ai 等 · Actions","quota":"私有仓2000分钟/月免费构建","status":"运行中","traffic":"私有仓2000分钟/月构建","expires":"免费长期；分钟每月重置","usage":"Actions分钟以GitHub Settings→Billing为准","console":"https://github.com/djpposa139-afk","health":"https://github.com","ssh":"","note":"网关代码、iOS原生构建都在这里；推代码后Render手动部署","rules":"Key绝不进仓库；免费分钟省着用。","use":"代码托管、iOS打包、网关部署源。"},
+    {"name":"Railway（视频提取工具）","kind":"免费服务器·候选","spec":"1项目3服务 · 每服务1vCPU/512MB · 0.5GB卷","quota":"Free $0/月含每月$5用量额度（2026-12-04由$1上调，以注册页为准），不绑卡；无自定义域名","status":"注册部署中（未上线，不能当已拥有）","health":"","traffic":"出流量从$5额度扣（约$0.05/GB，纯流量约100GB，CPU/内存也扣）","expires":"免费长期；额度每月重置不结转，用完停到下月","usage":"未上线，无用量；上线后以Railway Usage页为准","console":"https://railway.com/dashboard","ssh":"","note":"视频提取工具单独部署中，不要重复注册；上线后把health改成工具网址/health、console改直达项目页","rules":"规则：不绑卡；空闲5-10分钟无出站流量休眠、请求唤醒；额度用完服务停到下周期；禁止小号刷额度。","use":"视频提取后端、小型Docker服务、备用网关；不适合常驻大流量。"},
+    {"name":"腾讯 EdgeOne 免费版","kind":"免费CDN/边缘·候选","spec":"全球CDN含中国节点 · 边缘函数 · 1个站点","quota":"Free $0不绑卡；安全加速流量/请求不限量无SLA；边缘函数300万次/月、云函数100万次/月（以官网为准）","status":"未注册·候选","health":"","traffic":"安全加速流量不限量（无SLA，超额限速/失效）","expires":"免费长期（限量beta，兑换/开通方式注册时核实）","usage":"未注册，无用量","console":"https://console.tencentcloud.com/edgeone","ssh":"","note":"他已有腾讯云账号，可能免新注册直接开通；开通后console改直达站点页","rules":"规则：不绑卡；免费版无SLA、超额功能受限不收费；国内域名加速涉及备案，未备案走国际版/海外节点；禁止违规内容分发。","use":"在溧水下载页/主页国内加速、静态站、边缘小函数；补Cloudflare国内慢。"},
+    {"name":"Vercel Hobby","kind":"免费前端/函数·候选","spec":"静态+Serverless函数 · 函数最长300秒/2GB","quota":"Hobby $0不绑卡；100GB传输/月、100万函数调用、4 CPU小时","status":"未注册·候选","health":"","traffic":"100GB Fast Data Transfer/月","expires":"免费长期；超额等30天重置","usage":"未注册，无用量","console":"https://vercel.com/dashboard","ssh":"","note":"GitHub/Google登录注册；注册后console改直达项目页","rules":"规则：Hobby仅限个人非商用，在溧水赚钱业务不能放这里；超额不能买量、等重置。","use":"个人工具页、演示站、非商用前端；不放商用业务。"},
+    {"name":"Netlify Free","kind":"免费前端/函数·候选","spec":"静态+Functions · 1成员1并发构建","quota":"Free $0不绑卡；300 credits/月硬上限（部署15/次、流量20/GB、计算10/GB小时）","status":"未注册·候选","health":"","traffic":"300 credits约合15GB流量（与部署/计算共用）","expires":"免费长期；credits每月重置，用完全站暂停到下月","usage":"未注册，无用量","console":"https://app.netlify.com","ssh":"","note":"GitHub/Google登录注册；注册后console改直达站点页","rules":"规则：不绑卡、不能买credits；用完暂停不收费；禁止滥用/公开代理。","use":"静态页、下载页镜像、小函数；流量小，只作备用前端。"},
+    {"name":"Deno Deploy Free","kind":"免费边缘·候选","spec":"JS/TS边缘应用 · 10个应用 · KV 1GiB","quota":"Free $0不绑卡；100万请求/月、20GiB出流量、10 CPU小时","status":"未注册·候选","health":"","traffic":"20GiB出流量/月","expires":"注意：官方宣布2027-04停服，只作短期","usage":"未注册，无用量","console":"https://console.deno.com","ssh":"","note":"GitHub登录注册；停服已宣布，价值低，排队列后面","rules":"规则：不绑卡；空闲应用很快关停、请求唤醒；2027-04停服，不放长期服务。","use":"短期JS小接口/演示；不作长期主力。"},
+    {"name":"SnapDeploy Free","kind":"免费容器·候选","spec":"最多4容器 · 每容器512MB/0.25vCPU · Docker","quota":"Free $0不绑卡；100容器小时/月共用；5次部署/12小时","status":"未注册·候选","health":"","traffic":"流量额度未核实，以控制台为准","expires":"免费长期；容器小时每月重置","usage":"未注册，无用量","console":"https://snapdeploy.dev","ssh":"","note":"GitHub/邮箱注册；新平台稳定性未实测，注册后console/health改直达容器页","rules":"规则：不绑卡；15分钟无访问休眠、浏览器访问60-90秒唤醒（脚本/cron唤不醒）；禁止挖矿/滥用。","use":"备用小容器、临时演示API；唤醒慢，不适合正式服务。"},
+    {"name":"Cloady Free","kind":"免费容器·候选","spec":"0.5vCPU/1GB/5GB SSD · 可带数据库 · 新加坡等区","quota":"Free $0不绑卡；10GB出流量/月、100万请求、4 CPU小时（官网口径，第三方有200GB说法以官网为准）","status":"未注册·候选","health":"","traffic":"10GB出流量/月（官网）","expires":"免费长期；7天无流量暂停；超任一资源阈值整workspace变付费（无卡则应停，注册时核实）","usage":"未注册，无用量","console":"https://cloady.com","ssh":"","note":"可能要手机/SMS验证（第三方说法未核实），出现验证找他本人；新平台先小服务试","rules":"规则：不绑卡；资源是阈值不是折扣，超限整包计费，部署前锁死规格；禁止小号多开（每人一免费workspace）。","use":"带数据库的小后端、备用网关；规格比Render大一档。"},
+    {"name":"Back4App Free","kind":"免费后端/数据库·候选","spec":"Parse后端 · MongoDB 250MB · 文件1GB · 美国区","quota":"Free $0不绑卡；2.5万请求/月、1GB传输、1个App","status":"未注册·候选","health":"","traffic":"1GB传输/月","expires":"免费长期；无备份","usage":"未注册，无用量","console":"https://www.back4app.com/apps","ssh":"","note":"Google/GitHub登录（注册时核实）；额度小，只作备用数据库","rules":"规则：不绑卡；无备份，重要数据自己导出；美国区国内延迟未实测。","use":"备用小数据库/原型后端；不如Supabase，只作备胎。"},
+    {"name":"PythonAnywhere Beginner","kind":"免费Python·候选","spec":"1个Web应用1 worker · 512MB盘 · 100 CPU秒/天","quota":"Beginner $0不绑卡；出站仅白名单站点；无定时任务/无MySQL（2026年后新账号）","status":"未注册·候选","health":"","traffic":"流量额度未核实，以控制台为准","expires":"Web应用每月需手动续期，不续停","usage":"未注册，无用量","console":"https://www.pythonanywhere.com/user/","ssh":"","note":"邮箱注册；白名单外API调不通，价值低排后面；注册后console改直达账号页","rules":"规则：不绑卡；出站白名单、单worker串行、每月续期；禁止滥用。","use":"小Python工具页/演示；不适合网关（调不通多数模型API）。"},
+    {"name":"Zeabur Free","kind":"免费面板·候选","spec":"管理自有服务器1台 · CI构建2C4G · 日志48小时","quota":"Free $0不绑卡；共享集群已关新项目，主要是面板不是免费算力","status":"未注册·候选","health":"","traffic":"无免费算力流量（自有服务器流量另算）","expires":"免费长期（有第三方称2026-12-31关停，未核实）","usage":"未注册，无用量","console":"https://zeabur.com","ssh":"","note":"GitHub登录；只能管腾讯云那台做部署面板，不新增算力，低优先","rules":"规则：不绑卡；免费版无SLA/无自动备份；接管自有服务器前先备份、别动语音中转服务。","use":"腾讯云部署面板备选；不算新服务器。"},
 ]
 # token 节点控制台入口（按 Base URL 匹配）
 CONSOLES = {
@@ -276,8 +286,16 @@ def servers_overview():
                 for d in SERVERS:
                     hit=[x for x in v if isinstance(x,dict) and str(x.get("name","")).split("（")[0].split(" ")[0]==d["name"].split("（")[0].split(" ")[0]]
                     if hit:
-                        for k in ("health","console","traffic","expires","usage"):
+                        for k in ("health","console","traffic","expires","usage","spec","quota","rules","use","note"):
                             if d.get(k) and not hit[0].get(k): hit[0][k]=d[k]
+                        # 已核实的口径纠正（旧清单文案）：Render流量5GB、HF付费门槛、Faable不支持中国
+                        nm=str(hit[0].get("name",""))
+                        if nm.startswith("Render") and "5GB" not in str(hit[0].get("traffic","")):
+                            hit[0]["traffic"]=d["traffic"]; hit[0]["quota"]=d["quota"]
+                        if nm.startswith("Hugging Face") and "PRO" not in str(hit[0].get("quota","")):
+                            hit[0]["spec"]=d["spec"]; hit[0]["quota"]=d["quota"]; hit[0]["rules"]=d["rules"]
+                        if nm.startswith("Faable") and "不支持中国" not in str(hit[0].get("status","")):
+                            hit[0]["status"]=d["status"]; hit[0]["note"]=d["note"]
                         if "Altare" in str(hit[0].get("name","")) and "运行中" in str(hit[0].get("status","")):
                             hit[0]["status"]="已废弃（2026-12-22决定不迁移）"
                         # 旧清单里的含糊状态纠正为如实口径（灰色置底，不冒充可用）；
@@ -1377,6 +1395,12 @@ class Handler(BaseHTTPRequestHandler):
             elif "generativelanguage.googleapis.com" in base_url:
                 body["reasoning_effort"] = "minimal" if casual else "low"
             return body
+        def make_body_plain(p, upstream_model):
+            # 第二轮兜底：去掉各家私有参数（reasoning_effort/thinking），
+            # 防某家因参数不兼容整轮 400 导致短句也全挂
+            body = make_body(p, upstream_model)
+            body.pop("reasoning_effort", None); body.pop("thinking", None)
+            return body
         def send_stream(p, upstream_model, resp, prefix, t0):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -1422,14 +1446,29 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:
                     pass
                 return
-            cands = cands[3:]  # 竞速全挂才串行试剩余节点，不重复打已挂的
+            # 竞速全挂：剩余节点 + 竞速三家去私有参数再串行兜底一轮（短句也不能直接失败）
+            cands = cands[3:] + racers
+            make_body = make_body_plain
         for p, upstream_model in cands:
             body = make_body(p, upstream_model)
             t0 = time.time()
             try:
                 resp = upstream(p, "/chat/completions", body, timeout=15 if casual else 45)
                 if stream:
-                    send_stream(p, upstream_model, resp, b"", t0)
+                    # 先读到有正文的帧才发 200；上游 200 空流/错误 JSON 继续换下一家
+                    _pre=b""; _deadline=time.time()+(15 if casual else 25)
+                    while not _sse_has_content(_pre) and time.time()<_deadline and len(_pre)<=65536:
+                        _ck=resp.read1(8192) if hasattr(resp,"read1") else resp.read(8192)
+                        if not _ck: break
+                        _pre+=_ck
+                    if not _sse_has_content(_pre):
+                        errors.append(f"{p['name']}: 上游流无正文")
+                        log_call(p["name"], upstream_model, False, 0,
+                                 int((time.time() - t0) * 1000), "上游流无正文", ukey)
+                        try: resp.close()
+                        except Exception: pass
+                        continue
+                    send_stream(p, upstream_model, resp, _pre, t0)
                     return
                 data = resp.read()
                 try: _usage = json.loads(data or b"{}").get("usage")
@@ -2356,7 +2395,7 @@ function toggleSrv(i){srvExpanded[i]=!srvExpanded[i];renderServers();}
 // 有健康地址且检测失败的临时不可用也灰色置底，之后检测/唤醒成功（probe ok）自动恢复彩色并回到原位
 // （排序只影响显示，原始下标不变，编辑/检测仍对准本台）。正式可用只算状态含「运行中」且不灰的。
 function srvDown(x,i){const st=String(x.status||'');
-if(/废弃|未注册|未确认|注册中|待配置|未配置|停用|已停|失效/.test(st))return true;
+if(/废弃|未注册|未确认|注册中|注册部署|候选|待配置|未配置|停用|已停|失效/.test(st))return true;
 const r=serverProbe[i];
 if(x.health&&r&&!r.checking&&r.ok===false)return true;
 return false;}
@@ -2368,7 +2407,7 @@ return '<div class="mini'+(down?' srvDown':'')+'"><div class="srvHead"><div clas
 +'<button class="ghost" onclick="toggleSrv('+i+')">'+(open?'收起规则':'展开规则')+'</button>'
 +(x.ssh?'<button class="ghost" onclick="copyTxt(this.dataset.t)" data-t="'+esc(x.ssh)+'">复制SSH</button>':'')
 +'<button class="ghost" onclick="editServer('+i+')">编辑</button><button class="ghost" onclick="delServer('+i+')">删除</button></div>'
-+(open?'<div style="margin-top:10px"><p><small>额度：'+esc(x.quota||'')+'</small></p>'
++(open?'<div style="margin-top:10px">'+(x.spec?'<p><small>配置：'+esc(x.spec)+'</small></p>':'')+'<p><small>额度：'+esc(x.quota||'')+'</small></p>'+(x.traffic?'<p><small>流量：'+esc(x.traffic)+'</small></p>':'')+(x.expires?'<p><small>到期：'+esc(x.expires)+'</small></p>':'')
 +(x.ssh?'<p><small>连接：'+esc(x.ssh)+'</small></p>':'')
 +'<p><small>用量：'+esc(x.usage||'以控制台为准')+'</small></p>'+(x.use?'<p><small style="color:#1a7f37">推荐用途：'+esc(x.use)+'</small></p>':'')
 +(x.rules?'<p><small style="color:#b7791f">规则：'+esc(x.rules)+'</small></p>':'')
