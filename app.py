@@ -2131,7 +2131,11 @@ small{color:#6e6e73}.row{display:flex;gap:12px;flex-wrap:wrap}.row>div{flex:1;mi
 .legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:16px;font-size:17px}
 .legend i{display:inline-block;width:16px;height:16px;border-radius:5px;vertical-align:-2px;margin-right:6px}
 .brand{display:flex;align-items:center;gap:14px;min-width:0}.gwlogo{width:48px;height:48px;flex:none;border-radius:12px;box-shadow:0 4px 14px rgba(0,113,227,.28)}.loginlogo{width:76px;height:76px;display:block;margin:4px auto 18px;border-radius:19px;box-shadow:0 8px 24px rgba(0,113,227,.30)}
-@media(max-width:640px){.card{padding:20px 16px;border-radius:16px}h1{font-size:24px}header{padding:12px 16px}}
+html,body{overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+main{padding-bottom:120px}
+div[style*="overflow-x:auto"]{touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch}
+.quicknav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}.quicknav a{background:#0071e3;color:#fff;padding:12px 18px;border-radius:999px;font-size:18px;font-weight:600}
+@media(max-width:640px){.card{padding:20px 16px;border-radius:16px}h1{font-size:24px}header{position:static;padding:12px 16px}body{background-attachment:scroll}.card{backdrop-filter:none;-webkit-backdrop-filter:none}}
 </style></head><body>
 <header><div class="brand"><svg class="gwlogo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="星枢 AI 中枢 logo"><defs><linearGradient id="gwg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0071e3"/><stop offset="1" stop-color="#00c7be"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#gwg)"/><circle cx="31" cy="33" r="13" fill="none" stroke="#fff" stroke-width="5.5"/><circle cx="31" cy="33" r="4.5" fill="#fff"/><circle cx="47" cy="16" r="4" fill="#fff"/></svg><div><h1>星枢 AI 中枢</h1><small style="display:block;margin-top:2px;font-size:14px;color:#6e6e73;letter-spacing:.14em">XINGSHU AI HUB · TOKEN 网关管理后台</small></div></div><span id="hint"><a href="/">网页聊天</a> · <small>统一入口 /v1/chat/completions · 模型 auto 自动选节点</small></span></header>
 <main>
@@ -2139,8 +2143,8 @@ small{color:#6e6e73}.row{display:flex;gap:12px;flex-wrap:wrap}.row>div{flex:1;mi
 <label>账号</label><input id="user" autocomplete="username" placeholder="请输入管理员账号">
 <label>密码</label><input id="pw" type="password" autocomplete="current-password" placeholder="请输入密码" onkeydown="if(event.key==='Enter')login()">
 <button onclick="login()">登录进入后台</button><p id="loginErr" style="color:#e64340"></p></div>
-<div id="panel" class="hidden">
-<div class="card"><h2 style="margin-top:0;font-size:28px">Token 入口 · 直接配节点</h2>
+<div id="panel" class="hidden"><nav class="quicknav"><a href="#srvCard">服务器总控</a><a href="#tokenCard">Token入口</a><a href="#usageCard">用量图表</a></nav>
+<div class="card" id="tokenCard"><h2 style="margin-top:0;font-size:28px">Token 入口 · 直接配节点</h2>
 <p style="font-size:20px">第一步点平台，第二步粘贴 Key，第三步点保存。保存后自动启用并检测，Key 加密存服务器、不显示明文。</p>
 <div class="btns" id="quickBtns"></div>
 <label style="font-size:20px">当前平台</label><input id="q_name" readonly>
@@ -2186,7 +2190,7 @@ small{color:#6e6e73}.row{display:flex;gap:12px;flex-wrap:wrap}.row>div{flex:1;mi
 <tbody id="quotaRows"></tbody></table></div>
 <p id="quotaTotal" style="font-size:20px;font-weight:600"></p></div>
 
-<div class="card"><h2 style="margin-top:0;font-size:28px">服务器总控</h2>
+<div class="card" id="srvCard"><h2 style="margin-top:0;font-size:28px">服务器总控</h2>
 <small style="font-size:18px">全部免费服务器都在这一页调取：点「检测/唤醒」看真活没活、点「打开控制台」直达各平台控制权（Google 登录托管）、复制 SSH 连接。重启/重新部署在各平台控制台里操作，本页不假装能远程重启。Key 不显示明文，SSH 只显示主机端口。不可用（已废弃/未注册/检测失败）的服务器自动变灰并排到最底部；检测/唤醒成功后自动恢复彩色、回到原位。</small>
 <div class="sum" id="summary" style="margin-top:14px"></div>
 <p><button style="font-size:20px" onclick="checkAllServers()">全部检测 / 唤醒</button>
